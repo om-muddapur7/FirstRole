@@ -1,0 +1,7 @@
+[
+  { "name": "Drivetrain", "platform": "lever", "boardId": "drivetrain" },
+  { "name": "Hevo Data", "platform": "lever", "boardId": "hevodata" },
+  { "name": "Wayground", "platform": "lever", "boardId": "Wayground" },
+  { "name": "Sarvam", "platform": "ashby", "boardId": "sarvam" },
+  { "name": "Certa", "platform": "ashby", "boardId": "certa" }
+]

@@ -1,0 +1,54 @@
+# FirstRole
+
+Phase 1 fetches public job postings, filters them for fresher eligibility in India, and writes JSON for the future website. Applications go to the link supplied by the employer's job board.
+
+## Run it in PowerShell
+
+1. Open PowerShell. Run `node --version` and `npm --version`. If either command is missing, install Node.js 22 or 24 LTS from [Node.js Downloads](https://nodejs.org/en/download) and reopen PowerShell.
+2. Open the FirstRole folder in your terminal. If you're using the original local copy, the first command below opens it. If you cloned the project, substitute the path to your checkout. The tests run offline. Verification and fetching use your internet connection.
+
+```powershell
+Set-Location 'E:\Codex\2026-12-12\firstrole-build-prompt-paste-into-an\outputs\firstrole'
+npm test
+npm run verify:boards
+npm run fetch:jobs
+```
+
+If you move the project, substitute its new path on the first line. Node's built-in test runner and fetch client are all the project needs.
+
+The verification command prints a source posting count for each company and ends with `Verified 5 of 5 boards with postings.` The fetch command prints counts for the public feed and the review queue. Open the output in Notepad or preview a compact list from PowerShell.
+
+```powershell
+$feed = Get-Content .\data\jobs.json -Raw | ConvertFrom-Json
+$feed.updatedAt
+$feed.jobs | Select-Object company, title, remote, filterReason | Format-Table -Wrap
+notepad .\data\review.json
+```
+
+Check a public listing's `applyUrl` against the employer's posting and compare its location and experience to `filterReason`. An empty public feed is valid when current listings fail the filters. When a board fails, its cached listings keep their previous `lastSeen` date. The tests simulate board failures and successfully fetched empty boards so you can check those cases offline.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `companies.json` | Names, ATS platforms and verified board IDs |
+| `scripts/boards.js` | Public endpoint requests and normalization for Greenhouse, Lever and Ashby |
+| `scripts/filter.js` | India eligibility, experience, category and skills rules |
+| `scripts/fetch-jobs.js` | Sequential refresh, deduplication, caching and JSON output |
+| `test/` | Filter examples and simulated feed responses |
+| `data/jobs.json` | Approved listings and the timestamp of the latest refresh with a successful board |
+| `data/review.json` | Ambiguous listings with a review reason |
+| `data/board-cache.json` | Last successful results per board for the next run |
+
+The fetcher waits at least one second between boards. Run one fetch at a time. If every board fails, the command exits with an error and leaves existing output in place. Removing a board from `companies.json` removes its listings on the next successful refresh. To add a board, enter the exact ID from the employer's careers link and verify it before fetching. Keep the review queue and cache outside the future site's published directory.
+
+`firstSeen` and `lastSeen` are FirstRole observation dates. `publishedAt` is the employer's publication date when provided. Skills are keyword matches from the posting. An experience range qualifies when its lower bound is zero or one year. For example, a 0–2 year range admits someone with no experience. Hybrid jobs use `remote: false`. Review entries cover uncertain eligibility, including bare “Remote” or “APAC” locations and roles without a documented entry requirement.
+
+## Cost and source docs
+
+Phase 1 runs locally and uses public read endpoints without a subscription, account credentials or payment details. The one-second interval is FirstRole's own request limit. GitHub documents free Actions usage on standard GitHub-hosted runners for public repositories. Scheduling belongs to Phase 3.
+
+- [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html)
+- [Lever Postings API](https://github.com/lever/postings-api)
+- [Ashby Job Postings API](https://developers.ashbyhq.com/docs/public-job-posting-api)
+- [GitHub Actions billing and usage](https://docs.github.com/en/actions/concepts/billing-and-usage)
