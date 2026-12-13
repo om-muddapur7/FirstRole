@@ -1,20 +1,36 @@
 # FirstRole
 
-Phase 1 fetches public job postings, filters them for fresher eligibility in India, and writes JSON for the future website. Applications go to the link supplied by the employer's job board.
+FirstRole lists fresher-friendly tech postings in India. Applications go to the link supplied by the employer's job board.
 
-## Run it in PowerShell
+## Run the website in PowerShell
 
-1. Open PowerShell. Run `node --version` and `npm --version`. If either command is missing, install Node.js 22 or 24 LTS from [Node.js Downloads](https://nodejs.org/en/download) and reopen PowerShell.
-2. Open the FirstRole folder in your terminal. If you're using the original local copy, the first command below opens it. If you cloned the project, substitute the path to your checkout. The tests run offline. Verification and fetching use your internet connection.
+Use Node.js 22.12 or newer on the 22 or 24 LTS line. If you need Node.js, install it from [Node.js Downloads](https://nodejs.org/en/download) and reopen PowerShell. Run these commands from the original FirstRole folder, or replace the path with your checkout.
 
 ```powershell
 Set-Location 'E:\Codex\2026-12-12\firstrole-build-prompt-paste-into-an\outputs\firstrole'
+npm ci
+npm run fetch:jobs
+npm run dev
+```
+
+Open the local address printed by Vite, usually <http://localhost:5173/>. Use the search box and combine filters, open a job, then use **Back to jobs** to check that your filters are still applied. Use the sun or moon button to switch themes. Press Ctrl+C in PowerShell to stop the server.
+
+The date filter uses the employer's publication date when available and FirstRole's first-seen date otherwise. The production build includes a snapshot of the approved feed. Refresh the feed before building if you want the latest jobs.
+
+```powershell
+npm run build
+npm run preview
+```
+
+## Test and inspect the fetcher
+
+Run these from the same folder. The tests run offline. Verification and fetching use your internet connection.
+
+```powershell
 npm test
 npm run verify:boards
 npm run fetch:jobs
 ```
-
-If you move the project, substitute its new path on the first line. Node's built-in test runner and fetch client are all the project needs.
 
 The verification command prints a source posting count for each company and ends with `Verified 5 of 5 boards with postings.` The fetch command prints counts for the public feed and the review queue. Open the output in Notepad or preview a compact list from PowerShell.
 
@@ -36,7 +52,9 @@ Check a public listing's `applyUrl` against the employer's posting and compare i
 | `scripts/filter.js` | India eligibility, experience, category and skills rules |
 | `scripts/fetch-jobs.js` | Sequential refresh, deduplication, caching and JSON output |
 | `test/` | Filter examples and simulated feed responses |
-| `data/jobs.json` | Approved listings and the timestamp of the latest refresh with a successful board |
+| `src/` | React job board, filters, details and theme |
+| `vite.config.ts` | Local server and production build using the approved feed |
+| `data/jobs.json` | Generated approved listings and the most recent refresh timestamp |
 | `data/review.json` | Ambiguous listings with a review reason |
 | `data/board-cache.json` | Last successful results per board for the next run |
 
