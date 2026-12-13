@@ -17,7 +17,7 @@ export function Pricing() {
     <main id="main" className="shell pricing-page">
       <div className="page-intro">
         <h1>FirstRole pricing</h1>
-        <p>Browse every role for free. Pro plans are planned for instant Telegram alerts.</p>
+        <p>Browse every role for free. Instant Telegram alerts are planned for Pro.</p>
       </div>
       <div className="pricing-grid">
         {plans.map((plan, index) => (
@@ -26,10 +26,11 @@ export function Pricing() {
             <p className="plan-price"><strong>{plan.price}</strong> <span>{plan.period}</span></p>
             <ul className="plan-features">
               <li><Check size={17} aria-hidden="true" />All jobs and search filters</li>
+              <li><Check size={17} aria-hidden="true" />Profile and application queue</li>
               {index > 0 && <li><Check size={17} aria-hidden="true" />Instant Telegram alerts</li>}
             </ul>
             <div className="plan-action">
-              {index === 0 ? <a href="/" className="primary-button">Browse jobs <ArrowRight size={17} aria-hidden="true" /></a>
+              {index === 0 ? <a href="/jobs" className="primary-button">Browse jobs <ArrowRight size={17} aria-hidden="true" /></a>
                 : <p className="plan-status">Coming later</p>}
             </div>
           </section>
@@ -206,7 +207,7 @@ export function Login({ session }: { session: Session }) {
         {message && <p className="form-status" role="status">{message}</p>}
         {callbackFailed && <p className="form-error" role="alert">Sign-in could not be completed. Try again in this browser.</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        <a href="/" className="login-link">{signedIn ? 'Browse jobs' : 'Continue browsing jobs'}</a>
+        <a href="/jobs" className="login-link">{signedIn ? 'Browse jobs' : 'Continue browsing jobs'}</a>
       </section>
     </main>
   );

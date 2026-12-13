@@ -1,14 +1,15 @@
 import '@fontsource-variable/manrope';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown,
-  Clock3, Laptop, LockKeyhole, MapPin, Moon, Search, Sun, X,
+  Clock3, Laptop, LockKeyhole, LogIn, MapPin, Menu, Moon, Search, Sun, X,
 } from 'lucide-react';
-import { StrictMode, useEffect, useState, type ReactNode } from 'react';
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AccountAvatar } from './account-avatar';
 import { ApplicationQueue, ProfilePage } from './application-pages';
 import { useApplicationWorkspace, type ApplicationWorkspace } from './application-workspace';
 import { applicationLogin, ApplyLoginRequired, fetchApplicationLinks, useSession, type Session } from './auth';
+import { Home } from './home';
 import {
   categoryLabels, defaultFilters, filterJobs, filterQuery, findJob, formatDate, formatRefresh,
   jobPath, locationParts, postingDate, readFilters, type Feed, type Filters, type Job,
@@ -32,12 +33,27 @@ function initialTheme(): Theme {
   return 'light';
 }
 
+function Brand() {
+  return (
+    <a href="/" className="brand" aria-label="FirstRole home">
+      <span className="brand-mark" aria-hidden="true"><ArrowUpRight size={20} strokeWidth={2.7} /></span>
+      <span>FirstRole<span className="brand-period">.</span></span>
+    </a>
+  );
+}
+
 function Header({ path, session }: { path: string; session: Session }) {
   const [theme, setTheme] = useState(initialTheme);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const homeLink = useRef<HTMLAnchorElement>(null);
   const next = theme === 'light' ? 'dark' : 'light';
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+  useEffect(() => {
+    if (menuOpen) homeLink.current?.focus();
+  }, [menuOpen]);
 
   function toggleTheme() {
     setTheme(next);
@@ -49,14 +65,17 @@ function Header({ path, session }: { path: string; session: Session }) {
   }
 
   return (
-    <header className="site-header">
+    <header className="site-header" onKeyDown={(event) => {
+      if (event.key === 'Escape' && menuOpen) {
+        setMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    }}>
       <div className="nav-frame">
-        <a href="/" className="brand" aria-label="FirstRole home">
-          <span className="brand-mark" aria-hidden="true"><ArrowUpRight size={20} strokeWidth={2.7} /></span>
-          <span>FirstRole<span className="brand-period">.</span></span>
-        </a>
-        <nav className="site-nav" aria-label="Main">
-          <a href="/" className="nav-link nav-browse" aria-current={path === '/' ? 'page' : undefined}>Browse jobs</a>
+        <Brand />
+        <nav id="site-nav" className={`site-nav${menuOpen ? ' is-open' : ''}`} aria-label="Main">
+          <a href="/" ref={homeLink} className="nav-link" aria-current={path === '/' ? 'page' : undefined}>Home</a>
+          <a href="/jobs" className="nav-link" aria-current={path === '/jobs' ? 'page' : path.startsWith('/jobs/') || path === '/applications' ? 'location' : undefined}>Browse jobs</a>
           <a href="/pricing" className="nav-link" aria-current={path === '/pricing' ? 'page' : undefined}>Pricing</a>
           <a href="/profile" className="nav-link" aria-current={path === '/profile' ? 'page' : undefined}>Profile</a>
         </nav>
@@ -66,14 +85,39 @@ function Header({ path, session }: { path: string; session: Session }) {
               <AccountAvatar session={session} />
             </a>
           ) : (
-            <a href="/login" className="nav-login nav-account" aria-current={path === '/login' ? 'page' : undefined}>Log in</a>
+            <a href="/login" className="nav-login" aria-label="Log in" aria-current={path === '/login' ? 'page' : undefined}>
+              <LogIn size={18} aria-hidden="true" /><span>Log in</span>
+            </a>
           )}
           <button type="button" className="icon-button" onClick={toggleTheme} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
             {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
           </button>
+          <button type="button" ref={menuButton} className="icon-button nav-toggle" aria-expanded={menuOpen} aria-controls="site-nav" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
+          </button>
         </div>
       </div>
     </header>
+  );
+}
+
+function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <div className="shell footer-content">
+        <div className="footer-brand">
+          <Brand />
+          <p>Early-career tech jobs in India.</p>
+        </div>
+        <nav className="footer-nav" aria-label="Footer">
+          <a href="/jobs">Browse jobs</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/#about">About</a>
+          <a href="/#features">Features</a>
+          <a href="/profile">Profile</a>
+        </nav>
+      </div>
+    </footer>
   );
 }
 
@@ -155,7 +199,7 @@ function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspac
 
   function updateFilters(next: Filters) {
     setFilters(next);
-    window.history.replaceState(window.history.state, '', '/' + filterQuery(next));
+    window.history.replaceState(window.history.state, '', '/jobs' + filterQuery(next));
   }
 
   function updateField(key: keyof Filters, value: string) {
@@ -164,23 +208,14 @@ function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspac
 
   return (
     <main id="main" className="shell board">
-      <section className="hero" aria-labelledby="hero-title">
-        <div className="hero-text">
-          <h1 id="hero-title">Find your first<br />role in <span>tech.</span></h1>
-          <p>Tech jobs and internships for freshers, with on-site and remote roles open to applicants in India.</p>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="hero-orbit orbit-one" />
-          <div className="hero-orbit orbit-two" />
-          <div className="hero-icon"><ArrowUpRight size={92} strokeWidth={1.5} /></div>
-        </div>
-      </section>
-
       <section aria-labelledby="jobs-title" className="job-section">
-        <div className="section-heading">
-          <h2 id="jobs-title">Open roles</h2>
+        <header className="section-heading">
+          <div>
+            <h1 id="jobs-title">Browse jobs</h1>
+            <p>Internships and early-career tech roles in India.</p>
+          </div>
           <Freshness updatedAt={feed.updatedAt} />
-        </div>
+        </header>
         <div className="filters" role="search" aria-label="Search and filter jobs">
           <div className="search-field">
             <Search size={20} aria-hidden="true" />
@@ -269,7 +304,7 @@ function JobDetail({ job, workspace, session }: { job: Job; workspace: Applicati
   const selected = workspace.selected.includes(job.id);
   return (
     <main id="main" className="shell detail">
-      <a href={'/' + window.location.search} className="back-link"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
+      <a href={'/jobs' + window.location.search} className="back-link"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
       <article>
         <header className="detail-header">
           <div className="flex items-center gap-3">
@@ -318,7 +353,8 @@ function App() {
   const session = useSession();
   const workspace = useApplicationWorkspace();
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
-  const isBoard = path === '/';
+  const isHome = path === '/';
+  const isBoard = path === '/jobs';
   const isPricing = path === '/pricing';
   const isLogin = path === '/login';
   const isPasswordReset = path === '/reset-password';
@@ -326,7 +362,7 @@ function App() {
   const isQueue = path === '/applications';
 
   useEffect(() => {
-    if (isPricing || isLogin || isPasswordReset || isProfile) return;
+    if (isHome || isPricing || isLogin || isPasswordReset || isProfile) return;
     const controller = new AbortController();
     async function load() {
       try {
@@ -341,23 +377,24 @@ function App() {
     }
     void load();
     return () => controller.abort();
-  }, [attempt, isPricing, isLogin, isPasswordReset, isProfile]);
+  }, [attempt, isHome, isPricing, isLogin, isPasswordReset, isProfile]);
 
   const job = state.status === 'ready' && !isBoard ? findJob(state.feed.jobs, window.location.pathname) : undefined;
   useEffect(() => {
     if (job) document.title = `${job.title} at ${job.company} | FirstRole`;
+    else if (isBoard) document.title = 'Browse jobs | FirstRole';
     else if (isPricing) document.title = 'Pricing | FirstRole';
     else if (isLogin) document.title = 'Log in | FirstRole';
     else if (isPasswordReset) document.title = 'Set your password | FirstRole';
     else if (isProfile) document.title = 'Profile | FirstRole';
     else if (isQueue) document.title = 'Application queue | FirstRole';
-  }, [job, isPricing, isLogin, isPasswordReset, isProfile, isQueue]);
+  }, [job, isBoard, isPricing, isLogin, isPasswordReset, isProfile, isQueue]);
 
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
       <Header path={path} session={session} />
-      {isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : isPasswordReset ? <ResetPassword session={session} /> : isProfile ? (
+      {isHome ? <Home /> : isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : isPasswordReset ? <ResetPassword session={session} /> : isProfile ? (
         <ProfilePage workspace={workspace} session={session} />
       ) : state.status === 'loading' ? (
         <main id="main" className="shell state-page" aria-busy="true"><p role="status">Loading jobs…</p></main>
@@ -369,14 +406,19 @@ function App() {
         : isQueue ? <ApplicationQueue jobs={state.feed.jobs} workspace={workspace} session={session} />
         : job ? <JobDetail job={job} workspace={workspace} session={session} /> : (
         <main id="main" className="shell state-page"><Notice title="This job is unavailable" icon={<BriefcaseBusiness size={23} />}>
-          <a href="/" className="primary-button">Browse jobs <ArrowRight size={17} aria-hidden="true" /></a>
+          <a href="/jobs" className="primary-button">Browse jobs <ArrowRight size={17} aria-hidden="true" /></a>
         </Notice></main>
       )}
-      <footer className="site-footer">
-        <div className="shell footer-content"><span>FirstRole</span><p>Applications go directly to the employer.</p></div>
-      </footer>
+      <SiteFooter />
     </>
   );
+}
+
+const initialUrl = new URL(window.location.href);
+if (initialUrl.pathname === '/' && Object.keys(defaultFilters).some((key) => initialUrl.searchParams.has(key))) {
+  // Keep filtered links shared before the job board moved to /jobs working.
+  initialUrl.pathname = '/jobs';
+  window.history.replaceState(window.history.state, '', initialUrl);
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

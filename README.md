@@ -13,7 +13,7 @@ npm run fetch:jobs
 npm run dev
 ```
 
-Open the local address printed by Vite, usually <http://localhost:5173/>. Use the search box and combine filters, open a job, then use **Back to jobs** to check that your filters are still applied. Use the sun or moon button to switch themes. Press Ctrl+C in PowerShell to stop the server.
+Open the local address printed by Vite, usually <http://localhost:5173/>. Choose **Browse jobs** in the navbar or on Home to open `/jobs`. Use the search box and combine filters, open a job, then use **Back to jobs** to check that your filters are still applied. Use the sun or moon button to switch themes. Press Ctrl+C in PowerShell to stop the server.
 
 The date filter uses the employer's publication date when available and FirstRole's first-seen date otherwise. The production build includes a snapshot of the approved feed. Refresh the feed before building if you want the latest jobs.
 

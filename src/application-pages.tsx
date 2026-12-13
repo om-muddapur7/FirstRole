@@ -63,7 +63,7 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
 
   return (
     <main id="main" className="shell workspace-page">
-      <a className="back-link" href="/"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
+      <a className="back-link" href="/jobs"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
       <header className="workspace-intro">
         <div className="profile-heading">
           {session.status === 'signed-in' && <AccountAvatar session={session} />}
@@ -179,7 +179,7 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
 
   return (
     <main id="main" className="shell workspace-page">
-      <a className="back-link" href="/"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
+      <a className="back-link" href="/jobs"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
       <header className="workspace-intro">
         <h1>Application queue</h1>
         <p>Open the employer forms for your selected jobs. Use your saved details to complete and submit each form.</p>
