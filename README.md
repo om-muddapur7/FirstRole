@@ -22,6 +22,17 @@ npm run build
 npm run preview
 ```
 
+## Enable email sign-in
+
+Browsing and applying work for visitors. The `/login` page supports email sign-in links and sign-out once a Supabase project is connected. The app uses Supabase for authentication.
+
+1. Create a project on the [Supabase Free plan](https://supabase.com/pricing). Open the project's **Connect** dialog and copy the Project URL and publishable key.
+2. In **Authentication → URL Configuration**, set the Site URL to `http://localhost:5173` for local development and add `http://localhost:5173/login` to Redirect URLs. Use the port Vite actually prints. When you deploy, update the Site URL and add the exact deployed `/login` address.
+3. From the FirstRole folder, run `Copy-Item .env.example .env.local`. Enter the two values and restart Vite. For deployment, set those same variables in the build environment. Keep secret keys and SMTP credentials in the provider dashboards.
+4. Open `http://localhost:5173/login`. Enter the email address associated with your Supabase project team and open the link in the same browser that requested it. Check that the account page offers **Sign out**.
+
+The built-in mail sender supports team addresses only and sends two emails per hour. To support students outside your Supabase team, connect a custom SMTP sender in Supabase. The integration is available on the Free plan and the SMTP provider has its own terms and pricing. The pricing page lists the planned Pro offers without payment or checkout links. [Supabase magic links](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [Supabase email delivery limits](https://supabase.com/docs/guides/auth/auth-smtp)
+
 ## Test and inspect the fetcher
 
 Run these from the same folder. The tests run offline. Verification and fetching use your internet connection.

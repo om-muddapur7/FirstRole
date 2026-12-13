@@ -4,10 +4,12 @@ import {
 } from 'lucide-react';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useSession, type Session } from './auth';
 import {
   categoryLabels, defaultFilters, filterJobs, filterQuery, findJob, formatDate, formatRefresh,
   jobPath, locationParts, postingDate, readFilters, type Feed, type Filters, type Job,
 } from './jobs';
+import { Login, Pricing } from './pages';
 import './styles.css';
 
 type Theme = 'light' | 'dark';
@@ -26,7 +28,7 @@ function initialTheme(): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function Header() {
+function Header({ path, session }: { path: string; session: Session }) {
   const [theme, setTheme] = useState(initialTheme);
   const next = theme === 'light' ? 'dark' : 'light';
   useEffect(() => {
@@ -49,8 +51,10 @@ function Header() {
           <span className="brand-mark" aria-hidden="true"><ArrowUpRight size={20} strokeWidth={2.7} /></span>
           <span>FirstRole<span className="brand-period">.</span></span>
         </a>
-        <nav className="flex items-center gap-2 sm:gap-5" aria-label="Main">
-          <a href="/" className="nav-link">Browse jobs</a>
+        <nav className="site-nav" aria-label="Main">
+          <a href="/" className="nav-link nav-browse" aria-current={path === '/' ? 'page' : undefined}>Browse jobs</a>
+          <a href="/pricing" className="nav-link" aria-current={path === '/pricing' ? 'page' : undefined}>Pricing</a>
+          <a href="/login" className="nav-login" aria-current={path === '/login' ? 'page' : undefined}>{session.status === 'signed-in' ? 'Account' : 'Log in'}</a>
           <button type="button" className="icon-button" onClick={toggleTheme} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
             {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
           </button>
@@ -63,9 +67,7 @@ function Header() {
 function CompanyMark({ company }: { company: string }) {
   const letters = company.trim().split(/\s+/);
   const initials = letters.length === 1 ? letters[0].slice(0, 1) : letters.slice(0, 2).map((part) => part[0]).join('');
-  const palette = ['mint', 'lilac', 'amber', 'blue'];
-  const color = palette[company.toLowerCase().charCodeAt(0) % palette.length];
-  return <span className={`company-mark ${color}`} aria-hidden="true">{initials.toUpperCase()}</span>;
+  return <span className="company-mark" aria-hidden="true">{initials.toUpperCase()}</span>;
 }
 
 function Freshness({ updatedAt }: { updatedAt: string | null }) {
@@ -244,9 +246,14 @@ function JobDetail({ job }: { job: Job }) {
 function App() {
   const [state, setState] = useState<FeedState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const isBoard = window.location.pathname === '/';
+  const session = useSession();
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  const isBoard = path === '/';
+  const isPricing = path === '/pricing';
+  const isLogin = path === '/login';
 
   useEffect(() => {
+    if (isPricing || isLogin) return;
     const controller = new AbortController();
     async function load() {
       try {
@@ -261,18 +268,20 @@ function App() {
     }
     void load();
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, isPricing, isLogin]);
 
   const job = state.status === 'ready' && !isBoard ? findJob(state.feed.jobs, window.location.pathname) : undefined;
   useEffect(() => {
     if (job) document.title = `${job.title} at ${job.company} | FirstRole`;
-  }, [job]);
+    else if (isPricing) document.title = 'Pricing | FirstRole';
+    else if (isLogin) document.title = 'Log in | FirstRole';
+  }, [job, isPricing, isLogin]);
 
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
-      <Header />
-      {state.status === 'loading' ? (
+      <Header path={path} session={session} />
+      {isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : state.status === 'loading' ? (
         <main id="main" className="shell state-page" aria-busy="true"><p role="status">Loading jobs…</p></main>
       ) : state.status === 'error' ? (
         <main id="main" className="shell state-page"><Notice title="Jobs could not load" icon={<BriefcaseBusiness size={23} />}>
