@@ -100,6 +100,12 @@ button { cursor: pointer; }
   color: var(--green); border: 1px solid var(--line); border-radius: 12px; background: var(--glass);
 }
 .icon-button:hover { background: var(--soft); }
+.account-avatar { border-radius: 50%; }
+.account-avatar span {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--button); color: var(--button-text); font-size: .9rem; font-weight: 800;
+}
+.account-avatar[aria-current] { border-color: var(--green); }
 
 .board { padding-block: 24px 65px; }
 .hero {

@@ -60,7 +60,13 @@ function Header({ path, session }: { path: string; session: Session }) {
           <a href="/profile" className="nav-link" aria-current={path === '/profile' ? 'page' : undefined}>Profile</a>
         </nav>
         <div className="nav-actions">
-          <a href="/login" className="nav-login nav-account" aria-current={path === '/login' ? 'page' : undefined}>{session.status === 'signed-in' ? 'Account' : 'Log in'}</a>
+          {session.status === 'signed-in' ? (
+            <a href="/login" className="account-avatar icon-button" aria-label="Your account" title="Your account" aria-current={path === '/login' ? 'page' : undefined}>
+              <span aria-hidden="true">{Array.from(session.email)[0].toLocaleUpperCase()}</span>
+            </a>
+          ) : (
+            <a href="/login" className="nav-login nav-account" aria-current={path === '/login' ? 'page' : undefined}>Log in</a>
+          )}
           <button type="button" className="icon-button" onClick={toggleTheme} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
             {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
           </button>
