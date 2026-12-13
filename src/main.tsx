@@ -1,12 +1,13 @@
+import '@fontsource-variable/manrope';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown,
-  Clock3, Laptop, MapPin, Moon, Search, Sun, X,
+  Clock3, Laptop, LockKeyhole, MapPin, Moon, Search, Sun, X,
 } from 'lucide-react';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApplicationQueue, ProfilePage } from './application-pages';
 import { useApplicationWorkspace, type ApplicationWorkspace } from './application-workspace';
-import { useSession, type Session } from './auth';
+import { applicationLogin, ApplyLoginRequired, fetchApplicationLinks, useSession, type Session } from './auth';
 import {
   categoryLabels, defaultFilters, filterJobs, filterQuery, findJob, formatDate, formatRefresh,
   jobPath, locationParts, postingDate, readFilters, type Feed, type Filters, type Job,
@@ -48,7 +49,7 @@ function Header({ path, session }: { path: string; session: Session }) {
 
   return (
     <header className="site-header">
-      <div className="shell flex min-h-17 items-center justify-between gap-3">
+      <div className="nav-frame">
         <a href="/" className="brand" aria-label="FirstRole home">
           <span className="brand-mark" aria-hidden="true"><ArrowUpRight size={20} strokeWidth={2.7} /></span>
           <span>FirstRole<span className="brand-period">.</span></span>
@@ -57,11 +58,13 @@ function Header({ path, session }: { path: string; session: Session }) {
           <a href="/" className="nav-link nav-browse" aria-current={path === '/' ? 'page' : undefined}>Browse jobs</a>
           <a href="/pricing" className="nav-link" aria-current={path === '/pricing' ? 'page' : undefined}>Pricing</a>
           <a href="/profile" className="nav-link" aria-current={path === '/profile' ? 'page' : undefined}>Profile</a>
+        </nav>
+        <div className="nav-actions">
           <a href="/login" className="nav-login nav-account" aria-current={path === '/login' ? 'page' : undefined}>{session.status === 'signed-in' ? 'Account' : 'Log in'}</a>
           <button type="button" className="icon-button" onClick={toggleTheme} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
             {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
           </button>
-        </nav>
+        </div>
       </div>
     </header>
   );
@@ -157,7 +160,7 @@ function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspac
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-text">
           <h1 id="hero-title">Find your first<br />role in <span>tech.</span></h1>
-          <p>Fresher-friendly tech jobs and internships in India, including remote roles open to applicants in India.</p>
+          <p>Tech jobs and internships for freshers, with on-site and remote roles open to applicants in India.</p>
         </div>
         <div className="hero-art" aria-hidden="true">
           <div className="hero-orbit orbit-one" />
@@ -181,7 +184,7 @@ function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspac
           <div className="filter-grid">
             <FilterSelect label="Category" value={filters.category} options={[[ '', 'All categories'], ...Object.entries(categoryLabels)]} onChange={(value) => updateField('category', value)} />
             <FilterSelect label="Location" value={filters.location} options={[[ '', 'All locations'], ...locations.map((location): [string, string] => [location, location === 'India' ? 'India (no city listed)' : location])]} onChange={(value) => updateField('location', value)} />
-            <FilterSelect label="Work mode" value={filters.mode} options={[[ '', 'Any work mode'], ['remote', 'Remote'], ['local', 'On-site or hybrid']]} onChange={(value) => updateField('mode', value)} />
+            <FilterSelect label="Work mode" value={filters.mode} options={[[ '', 'Any mode'], ['remote', 'Remote'], ['local', 'On-site or hybrid']]} onChange={(value) => updateField('mode', value)} />
             <FilterSelect label="Date listed" value={filters.date} options={[[ '', 'Any time'], ['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days']]} onChange={(value) => updateField('date', value)} />
           </div>
         </div>
@@ -217,7 +220,44 @@ function Notice({ title, icon, children }: { title: string; icon: ReactNode; chi
   return <div className="notice"><span className="notice-icon" aria-hidden="true">{icon}</span><p className="notice-title">{title}</p><div>{children}</div></div>;
 }
 
-function JobDetail({ job, workspace }: { job: Job; workspace: ApplicationWorkspace }) {
+function ApplyButton({ job, session }: { job: Job; session: Session }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function apply() {
+    setBusy(true);
+    setError('');
+    try {
+      const links = await fetchApplicationLinks([job.id]);
+      const url = links[job.id];
+      if (!url) {
+        setError('This employer link is no longer available.');
+        return;
+      }
+      window.location.assign(url);
+    } catch (failure) {
+      if (failure instanceof ApplyLoginRequired) window.location.assign(applicationLogin());
+      else setError('The employer link could not load. Try again in a moment.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (session.status === 'loading') return <button className="primary-button" type="button" disabled>Checking sign-in…</button>;
+  if (session.status !== 'signed-in') {
+    return <a className="primary-button" href={applicationLogin()}><LockKeyhole size={17} aria-hidden="true" />Log in to apply</a>;
+  }
+  return (
+    <>
+      <button className="primary-button" type="button" onClick={apply} disabled={busy}>
+        {busy ? 'Opening employer site…' : 'Apply on company site'} <ArrowUpRight size={18} aria-hidden="true" />
+      </button>
+      {error && <p className="workspace-feedback form-error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+function JobDetail({ job, workspace, session }: { job: Job; workspace: ApplicationWorkspace; session: Session }) {
   const date = postingDate(job);
   const selected = workspace.selected.includes(job.id);
   return (
@@ -238,7 +278,7 @@ function JobDetail({ job, workspace }: { job: Job; workspace: ApplicationWorkspa
         </header>
         <div className="detail-grid">
           <aside className="detail-sidebar">
-            <a className="primary-button" href={job.applyUrl}>Apply on company site <ArrowUpRight size={18} aria-hidden="true" /></a>
+            <ApplyButton job={job} session={session} />
             <button type="button" className="secondary-button batch-toggle" aria-pressed={selected} onClick={() => workspace.toggleJob(job.id)}>
               {selected ? 'Remove from batch' : 'Add to application batch'}
             </button>
@@ -317,8 +357,8 @@ function App() {
           <button type="button" className="primary-button" onClick={() => { setState({ status: 'loading' }); setAttempt(attempt + 1); }}>Try again</button>
         </Notice></main>
       ) : isBoard ? <Board feed={state.feed} workspace={workspace} />
-        : isQueue ? <ApplicationQueue jobs={state.feed.jobs} workspace={workspace} />
-        : job ? <JobDetail job={job} workspace={workspace} /> : (
+        : isQueue ? <ApplicationQueue jobs={state.feed.jobs} workspace={workspace} session={session} />
+        : job ? <JobDetail job={job} workspace={workspace} session={session} /> : (
         <main id="main" className="shell state-page"><Notice title="This job is unavailable" icon={<BriefcaseBusiness size={23} />}>
           <a href="/" className="primary-button">Browse jobs <ArrowRight size={17} aria-hidden="true" /></a>
         </Notice></main>

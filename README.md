@@ -26,13 +26,13 @@ npm run preview
 
 Open **Profile**, fill in your contact details and any optional information, and click **Save profile**. The profile is saved in this browser, so use a browser profile you control. Use **Delete profile** to remove it.
 
-Back on the jobs page, select the checkboxes next to the roles you want and click **Review applications**. Copy the profile once, then open the selected employer forms. If your browser opens only the first tab, the remaining forms can be opened individually. Review the answers, attach your resume where required and submit on each employer's website. FirstRole records which forms it opened. An opened form still needs your submission.
+Back on the jobs page, select the checkboxes next to the roles you want and click **Review applications**. Sign in with a verified email to open employer forms, then copy your profile. If your browser opens only the first tab, open the remaining forms individually. Review the answers, attach your résumé where required and submit on each employer's website.
 
 Submission through a supported ATS API requires employer authorization, application-question mapping and a server-side integration. [Greenhouse application submission](https://docs.greenhouse.io/job-board#submit-an-application) · [Lever Postings API](https://github.com/lever/postings-api)
 
 ## Refresh every day
 
-The **Refresh jobs daily** workflow is scheduled for 6:35 a.m. India time. It runs once a day after the workflow is on the default GitHub branch. The workflow restores the previous board cache, fetches listings, builds the website and uploads a three-day `firstrole-site` artifact. To test it after pushing, open **Actions → Refresh jobs daily → Run workflow** and confirm the run reports the source and public job counts.
+The **Refresh jobs daily** workflow is scheduled for 6:35 a.m. India time. It runs once a day after the workflow is on the default GitHub branch. The workflow restores the previous board cache, fetches listings, builds the website and uploads a three-day artifact of the public site assets. To test it after pushing, open **Actions → Refresh jobs daily → Run workflow** and confirm the run reports the source and public job counts.
 
 For the published site to receive each refresh, connect a Cloudflare Pages project on the Free plan. Set the GitHub repository variable `CLOUDFLARE_PAGES_PROJECT` to its project name. Set repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` using a token with Cloudflare Pages deployment access. Set the Pages production branch to the GitHub default branch. If the Pages project already builds on Git pushes, disable those automatic deployments so this workflow controls the refresh. Add the optional Supabase build variables to GitHub if you are using live sign-in.
 
@@ -40,7 +40,7 @@ One scheduled build per day is within the Cloudflare Pages Free quota of 500 bui
 
 ## Enable email sign-in
 
-Browsing and applying work for visitors. The `/login` page supports email sign-in links and sign-out once a Supabase project is connected. The app uses Supabase for authentication.
+Browsing is open to visitors. FirstRole verifies a Supabase session and confirmed email before releasing employer application links. The public jobs feed contains the listings and their details. On Cloudflare Pages the application endpoint runs as a Pages Function, which uses Workers Free request quota. [Cloudflare Pages Functions pricing](https://developers.cloudflare.com/pages/functions/pricing/)
 
 1. Create a project on the [Supabase Free plan](https://supabase.com/pricing). Open the project's **Connect** dialog and copy the Project URL and publishable key.
 2. In **Authentication → URL Configuration**, set the Site URL to `http://localhost:5173` for local development and add `http://localhost:5173/login` to Redirect URLs. Use the port Vite actually prints. When you deploy, update the Site URL and add the exact deployed `/login` address.

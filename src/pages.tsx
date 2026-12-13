@@ -1,6 +1,6 @@
 import { ArrowRight, Check, Mail } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { requestSignIn, signInError, signOut, type Session } from './auth';
+import { applicationReturn, readApplicationReturn, requestSignIn, saveApplicationReturn, signInError, signOut, type Session } from './auth';
 
 const plans = [
   { name: 'Free', price: '₹0', period: 'forever' },
@@ -44,6 +44,8 @@ function isCallback() {
 
 export function Login({ session }: { session: Session }) {
   const [callback, setCallback] = useState(isCallback);
+  const [returnTo] = useState(() => applicationReturn(new URLSearchParams(window.location.search).get('next'))
+    || (isCallback() ? readApplicationReturn() : ''));
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -51,8 +53,13 @@ export function Login({ session }: { session: Session }) {
   const signedIn = session.status === 'signed-in';
   const callbackFailed = callback && session.status === 'signed-out';
   useEffect(() => {
+    if (signedIn && returnTo) {
+      saveApplicationReturn('');
+      window.location.replace(returnTo);
+      return;
+    }
     if (callback && (signedIn || callbackFailed)) window.history.replaceState(null, '', '/login');
-  }, [callback, signedIn, callbackFailed]);
+  }, [callback, signedIn, callbackFailed, returnTo]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,6 +68,7 @@ export function Login({ session }: { session: Session }) {
     setError('');
     setMessage('');
     try {
+      saveApplicationReturn(returnTo);
       await requestSignIn(email.trim());
       setMessage(`We sent a sign-in link to ${email.trim()}. Open it in this browser to continue.`);
     } catch (failure) {
@@ -96,10 +104,10 @@ export function Login({ session }: { session: Session }) {
             <button type="button" className="secondary-button" disabled={busy} onClick={leave}>{busy ? 'Signing out…' : 'Sign out'}</button>
           </div>
         ) : session.status === 'unconfigured' || session.status === 'error' ? (
-          <p>Email sign-in is currently unavailable. You can still browse and apply for jobs.</p>
+          <p>Email sign-in is currently unavailable. You can still browse jobs.</p>
         ) : session.status === 'loading' ? <p role="status">Loading sign-in…</p> : (
           <>
-            <p>Enter your email and we’ll send you a secure sign-in link.</p>
+            <p>{returnTo ? 'Sign in to continue to your application. We’ll email you a secure link.' : 'Enter your email and we’ll send you a secure sign-in link.'}</p>
             <form className="login-form" onSubmit={submit}>
               <label htmlFor="login-email">Email address</label>
               <input id="login-email" type="email" autoComplete="email" placeholder="you@example.com" value={email} maxLength={254} onChange={(event) => { setEmail(event.target.value); setMessage(''); setError(''); }} required />

@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowUpRight, Copy } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { emptyProfile, profileText, type ApplicationWorkspace, type Profile } from './application-workspace';
+import { applicationLogin, ApplyLoginRequired, fetchApplicationLinks, type Session } from './auth';
 import { jobPath, type Job } from './jobs';
 
 const fields: { key: keyof Profile; label: string; type?: string; autoComplete?: string; required?: boolean }[] = [
@@ -102,25 +103,21 @@ export function ProfilePage({ workspace, accountLabel }: { workspace: Applicatio
   );
 }
 
-function openEmployer(url: string) {
-  let tab: Window | null = null;
+function reserveEmployerTab() {
   try {
-    const destination = new URL(url);
-    if (destination.protocol !== 'https:' || destination.username || destination.password) return false;
-    tab = window.open('', '_blank');
-    if (!tab) return false;
-    tab.opener = null;
-    tab.location.replace(destination.href);
-    return true;
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    return tab;
   } catch {
-    tab?.close();
-    return false;
+    return null;
   }
 }
 
-export function ApplicationQueue({ jobs, workspace }: { jobs: Job[]; workspace: ApplicationWorkspace }) {
+export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; workspace: ApplicationWorkspace; session: Session }) {
   const [notice, setNotice] = useState('');
   const [manualCopy, setManualCopy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const canApply = session.status === 'signed-in';
   const text = profileText(workspace.profile);
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const available = workspace.selected.flatMap((id) => byId.get(id) ?? []);
@@ -137,16 +134,43 @@ export function ApplicationQueue({ jobs, workspace }: { jobs: Job[]; workspace: 
     }
   }
 
-  function openJobs(batch: Job[]) {
-    const opened: string[] = [];
+  async function openJobs(batch: Job[]) {
+    if (!canApply || busy) return;
+    const reserved = new Map<string, Window>();
     for (const job of batch) {
-      if (!openEmployer(job.applyUrl)) break;
-      opened.push(job.id);
+      const tab = reserveEmployerTab();
+      if (!tab) break;
+      reserved.set(job.id, tab);
     }
-    if (opened.length) workspace.markOpened(opened);
-    const skipped = batch.length - opened.length;
-    const outcome = opened.length ? `Opened ${opened.length} employer ${opened.length === 1 ? 'form' : 'forms'}.` : '';
-    setNotice([outcome, skipped ? 'Some forms could not open in new tabs. Open the remaining forms one at a time.' : 'Review the form and submit on the employer’s site.'].filter(Boolean).join(' '));
+    if (!reserved.size) {
+      setNotice('Your browser blocked the new tab. Allow pop-ups for FirstRole and try again.');
+      return;
+    }
+    setBusy(true);
+    setNotice('');
+    try {
+      const links = await fetchApplicationLinks([...reserved.keys()]);
+      const opened: string[] = [];
+      for (const [id, tab] of reserved) {
+        if (!links[id] || tab.closed) {
+          tab.close();
+          continue;
+        }
+        tab.location.replace(links[id]);
+        opened.push(id);
+      }
+      if (opened.length) workspace.markOpened(opened);
+      const outcome = `Opened ${opened.length} employer ${opened.length === 1 ? 'form' : 'forms'}.`;
+      const fallback = reserved.size < batch.length ? 'Open the remaining forms one at a time.'
+        : opened.length < reserved.size ? 'Some links are no longer available.' : 'Review and submit on the employer’s site.';
+      setNotice(outcome + ' ' + fallback);
+    } catch (error) {
+      for (const tab of reserved.values()) tab.close();
+      if (error instanceof ApplyLoginRequired) window.location.assign(applicationLogin());
+      else setNotice('Application links could not load. Try again in a moment.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -165,7 +189,11 @@ export function ApplicationQueue({ jobs, workspace }: { jobs: Job[]; workspace: 
           <div className="workspace-actions">
             {text ? <button type="button" className="secondary-button" onClick={copyProfile}><Copy size={16} aria-hidden="true" />Copy profile</button>
               : <a href="/profile" className="queue-link">Create profile</a>}
-            {pending.length > 0 && <button type="button" className="primary-button" onClick={() => openJobs(pending)}>Open {pending.length === 1 ? 'employer form' : `${pending.length} employer forms`}</button>}
+            {available.length > 0 && !canApply && session.status !== 'loading' &&
+              <a href={applicationLogin()} className="primary-button">Log in to apply</a>}
+            {canApply && pending.length > 0 && <button type="button" className="primary-button" disabled={busy} onClick={() => void openJobs(pending)}>
+              {busy ? 'Opening forms…' : pending.length === 1 ? 'Open employer form' : `Open ${pending.length} employer forms`}
+            </button>}
           </div>
         </div>
         {notice && <p className="workspace-feedback" role="status">{notice}</p>}
@@ -188,9 +216,9 @@ export function ApplicationQueue({ jobs, workspace }: { jobs: Job[]; workspace: 
                 </div>
                 <div className="workspace-actions">
                   <button type="button" className="text-button" onClick={() => workspace.toggleJob(job.id)}>Remove<span className="sr-only"> {job.title}</span></button>
-                  <button type="button" className="secondary-button" onClick={() => openJobs([job])}>
+                  {canApply && <button type="button" className="secondary-button" disabled={busy} onClick={() => void openJobs([job])}>
                     Open form <ArrowUpRight size={16} aria-hidden="true" /><span className="sr-only"> for {job.title}</span>
-                  </button>
+                  </button>}
                 </div>
               </li>
             ))}

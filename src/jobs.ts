@@ -22,7 +22,6 @@ export interface Job {
   category: Category;
   description: string;
   skills: string[];
-  applyUrl: string;
   publishedAt: string | null;
   firstSeen: string;
   lastSeen: string;

@@ -3,6 +3,37 @@ import { useEffect, useState } from 'react';
 const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? '';
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? '';
 const authConfigured = Boolean(projectUrl && publishableKey);
+const returnKey = 'firstrole-apply-return';
+
+export function applicationLogin() {
+  return '/login?' + new URLSearchParams({ next: window.location.pathname + window.location.search });
+}
+
+export function applicationReturn(value: string | null) {
+  if (!value?.startsWith('/')) return '';
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin === window.location.origin && (/^\/jobs\/[^/]+$/.test(url.pathname) || url.pathname === '/applications')) {
+      return url.pathname + url.search;
+    }
+  } catch { /* An invalid return destination is ignored. */ }
+  return '';
+}
+
+export function saveApplicationReturn(value: string) {
+  try {
+    if (value) localStorage.setItem(returnKey, value);
+    else localStorage.removeItem(returnKey);
+  } catch { /* Sign-in can still continue when storage is unavailable. */ }
+}
+
+export function readApplicationReturn() {
+  try {
+    return applicationReturn(localStorage.getItem(returnKey));
+  } catch {
+    return '';
+  }
+}
 
 async function createAuth() {
   const { createClient } = await import('@supabase/supabase-js');
@@ -32,6 +63,26 @@ export async function signOut() {
   const client = await getAuth();
   const { error } = await client.signOut({ scope: 'local' });
   if (error) throw error;
+}
+
+export class ApplyLoginRequired extends Error {}
+
+export async function fetchApplicationLinks(ids: string[]) {
+  const auth = await getAuth();
+  const { data, error } = await auth.getSession();
+  if (error || !data.session) throw new ApplyLoginRequired();
+  const query = new URLSearchParams(ids.map((id) => ['id', id]));
+  const response = await fetch('/api/apply?' + query, {
+    headers: { Authorization: `Bearer ${data.session.access_token}` },
+    cache: 'no-store',
+  });
+  if (response.status === 401) {
+    await auth.signOut({ scope: 'local' }).catch(() => {});
+    throw new ApplyLoginRequired();
+  }
+  if (!response.ok) throw new Error('Application links could not load. Try again in a moment.');
+  const result: { links: Record<string, string> } = await response.json();
+  return result.links;
 }
 
 export type Session =
