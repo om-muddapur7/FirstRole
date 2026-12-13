@@ -4,6 +4,8 @@ import {
 } from 'lucide-react';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ApplicationQueue, ProfilePage } from './application-pages';
+import { useApplicationWorkspace, type ApplicationWorkspace } from './application-workspace';
 import { useSession, type Session } from './auth';
 import {
   categoryLabels, defaultFilters, filterJobs, filterQuery, findJob, formatDate, formatRefresh,
@@ -54,7 +56,8 @@ function Header({ path, session }: { path: string; session: Session }) {
         <nav className="site-nav" aria-label="Main">
           <a href="/" className="nav-link nav-browse" aria-current={path === '/' ? 'page' : undefined}>Browse jobs</a>
           <a href="/pricing" className="nav-link" aria-current={path === '/pricing' ? 'page' : undefined}>Pricing</a>
-          <a href="/login" className="nav-login" aria-current={path === '/login' ? 'page' : undefined}>{session.status === 'signed-in' ? 'Account' : 'Log in'}</a>
+          <a href="/profile" className="nav-link" aria-current={path === '/profile' ? 'page' : undefined}>Profile</a>
+          <a href="/login" className="nav-login nav-account" aria-current={path === '/login' ? 'page' : undefined}>{session.status === 'signed-in' ? 'Account' : 'Log in'}</a>
           <button type="button" className="icon-button" onClick={toggleTheme} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
             {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
           </button>
@@ -88,10 +91,14 @@ function JobMeta({ job }: { job: Job }) {
   );
 }
 
-function JobCard({ job, query }: { job: Job; query: string }) {
+function JobCard({ job, query, selected, toggle }: { job: Job; query: string; selected: boolean; toggle: () => void }) {
   const date = postingDate(job);
   return (
-    <li>
+    <li className={`selectable-job${selected ? ' is-selected' : ''}`}>
+      <label className="job-selector">
+        <input type="checkbox" checked={selected} onChange={toggle} />
+        <span className="sr-only">Select {job.title} at {job.company}</span>
+      </label>
       <a href={jobPath(job) + query} className="job-card">
         <CompanyMark company={job.company} />
         <div className="min-w-0">
@@ -129,11 +136,12 @@ function FilterSelect({ label, value, options, onChange }: {
   );
 }
 
-function Board({ feed }: { feed: Feed }) {
+function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspace }) {
   const locations = [...new Set(feed.jobs.flatMap((job) => locationParts(job.location)))].sort((a, b) => a.localeCompare(b));
   const [filters, setFilters] = useState(() => readFilters(locations));
   const query = filterQuery(filters);
   const jobs = filterJobs(feed.jobs, filters);
+  const selected = new Set(workspace.selected);
 
   function updateFilters(next: Filters) {
     setFilters(next);
@@ -183,9 +191,17 @@ function Board({ feed }: { feed: Feed }) {
           {query ? <button type="button" className="text-button" onClick={() => updateFilters(defaultFilters)}>Clear filters</button>
             : jobs.length > 0 && <span>Newest first</span>}
         </div>
+        {selected.size > 0 && <div className="selection-bar glass-panel">
+          <p aria-live="polite">{selected.size} selected</p>
+          <div className="workspace-actions">
+            <button type="button" className="text-button" onClick={workspace.clearSelection}>Clear selection</button>
+            {!workspace.storageWarning && <a href="/applications" className="primary-button">Review applications</a>}
+          </div>
+          {workspace.storageWarning && <p className="selection-warning" role="alert">Allow browser storage to review your selection.</p>}
+        </div>}
         {jobs.length > 0 ? (
           <ul className="job-list">
-            {jobs.map((job) => <JobCard key={job.id} job={job} query={query} />)}
+            {jobs.map((job) => <JobCard key={job.id} job={job} query={query} selected={selected.has(job.id)} toggle={() => workspace.toggleJob(job.id)} />)}
           </ul>
         ) : (
           <Notice title={query ? 'No matching roles' : 'No roles available yet'} icon={<BriefcaseBusiness size={23} />}>
@@ -201,8 +217,9 @@ function Notice({ title, icon, children }: { title: string; icon: ReactNode; chi
   return <div className="notice"><span className="notice-icon" aria-hidden="true">{icon}</span><p className="notice-title">{title}</p><div>{children}</div></div>;
 }
 
-function JobDetail({ job }: { job: Job }) {
+function JobDetail({ job, workspace }: { job: Job; workspace: ApplicationWorkspace }) {
   const date = postingDate(job);
+  const selected = workspace.selected.includes(job.id);
   return (
     <main id="main" className="shell detail">
       <a href={'/' + window.location.search} className="back-link"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
@@ -222,6 +239,11 @@ function JobDetail({ job }: { job: Job }) {
         <div className="detail-grid">
           <aside className="detail-sidebar">
             <a className="primary-button" href={job.applyUrl}>Apply on company site <ArrowUpRight size={18} aria-hidden="true" /></a>
+            <button type="button" className="secondary-button batch-toggle" aria-pressed={selected} onClick={() => workspace.toggleJob(job.id)}>
+              {selected ? 'Remove from batch' : 'Add to application batch'}
+            </button>
+            {selected && !workspace.storageWarning && <a href="/applications" className="login-link">View application queue</a>}
+            {workspace.storageWarning && <p className="form-error" role="alert">This browser blocked saving your selection.</p>}
             <div className="eligibility">
               <h2><Check size={18} aria-hidden="true" />Why this role is listed</h2>
               <p>{job.filterReason}</p>
@@ -247,17 +269,20 @@ function App() {
   const [state, setState] = useState<FeedState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const session = useSession();
+  const workspace = useApplicationWorkspace();
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   const isBoard = path === '/';
   const isPricing = path === '/pricing';
   const isLogin = path === '/login';
+  const isProfile = path === '/profile';
+  const isQueue = path === '/applications';
 
   useEffect(() => {
-    if (isPricing || isLogin) return;
+    if (isPricing || isLogin || isProfile) return;
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch('/jobs.json', { signal: controller.signal });
+        const response = await fetch('/jobs.json', { signal: controller.signal, cache: 'no-cache' });
         if (!response.ok) throw new Error('Feed unavailable');
         const feed: Feed = await response.json();
         if (!Array.isArray(feed.jobs)) throw new Error('Invalid feed');
@@ -268,26 +293,32 @@ function App() {
     }
     void load();
     return () => controller.abort();
-  }, [attempt, isPricing, isLogin]);
+  }, [attempt, isPricing, isLogin, isProfile]);
 
   const job = state.status === 'ready' && !isBoard ? findJob(state.feed.jobs, window.location.pathname) : undefined;
   useEffect(() => {
     if (job) document.title = `${job.title} at ${job.company} | FirstRole`;
     else if (isPricing) document.title = 'Pricing | FirstRole';
     else if (isLogin) document.title = 'Log in | FirstRole';
-  }, [job, isPricing, isLogin]);
+    else if (isProfile) document.title = 'Profile | FirstRole';
+    else if (isQueue) document.title = 'Application queue | FirstRole';
+  }, [job, isPricing, isLogin, isProfile, isQueue]);
 
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
       <Header path={path} session={session} />
-      {isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : state.status === 'loading' ? (
+      {isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : isProfile ? (
+        <ProfilePage workspace={workspace} accountLabel={session.status === 'signed-in' ? 'View account' : 'Log in'} />
+      ) : state.status === 'loading' ? (
         <main id="main" className="shell state-page" aria-busy="true"><p role="status">Loading jobs…</p></main>
       ) : state.status === 'error' ? (
         <main id="main" className="shell state-page"><Notice title="Jobs could not load" icon={<BriefcaseBusiness size={23} />}>
           <button type="button" className="primary-button" onClick={() => { setState({ status: 'loading' }); setAttempt(attempt + 1); }}>Try again</button>
         </Notice></main>
-      ) : isBoard ? <Board feed={state.feed} /> : job ? <JobDetail job={job} /> : (
+      ) : isBoard ? <Board feed={state.feed} workspace={workspace} />
+        : isQueue ? <ApplicationQueue jobs={state.feed.jobs} workspace={workspace} />
+        : job ? <JobDetail job={job} workspace={workspace} /> : (
         <main id="main" className="shell state-page"><Notice title="This job is unavailable" icon={<BriefcaseBusiness size={23} />}>
           <a href="/" className="primary-button">Browse jobs <ArrowRight size={17} aria-hidden="true" /></a>
         </Notice></main>

@@ -1,0 +1,58 @@
+name: Refresh jobs daily
+
+on:
+  schedule:
+    # 06:35 India Standard Time.
+    - cron: '5 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firstrole-jobs-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Restore job board state
+        uses: actions/cache/restore@v5
+        with:
+          path: data/board-cache.json
+          key: firstrole-board-state-v1-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: firstrole-board-state-v1-${{ github.ref_name }}-
+      - run: npm test
+      - name: Fetch current postings
+        run: npm run fetch:jobs
+      - name: Save job board state
+        uses: actions/cache/save@v5
+        with:
+          path: data/board-cache.json
+          key: firstrole-board-state-v1-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: npm run build
+      - name: Upload public site
+        uses: actions/upload-artifact@v7
+        with:
+          name: firstrole-site
+          path: dist
+          retention-days: 3
+          if-no-files-found: error
+      - name: Deploy to Cloudflare Pages
+        if: ${{ vars.CLOUDFLARE_PAGES_PROJECT != '' && github.ref_name == github.event.repository.default_branch }}
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=${{ github.ref_name }}

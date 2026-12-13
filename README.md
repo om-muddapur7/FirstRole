@@ -22,6 +22,22 @@ npm run build
 npm run preview
 ```
 
+## Profile and application queue
+
+Open **Profile**, fill in your contact details and any optional information, and click **Save profile**. The profile is saved in this browser, so use a browser profile you control. Use **Delete profile** to remove it.
+
+Back on the jobs page, select the checkboxes next to the roles you want and click **Review applications**. Copy the profile once, then open the selected employer forms. If your browser opens only the first tab, the remaining forms can be opened individually. Review the answers, attach your resume where required and submit on each employer's website. FirstRole records which forms it opened. An opened form still needs your submission.
+
+Submission through a supported ATS API requires employer authorization, application-question mapping and a server-side integration. [Greenhouse application submission](https://docs.greenhouse.io/job-board#submit-an-application) · [Lever Postings API](https://github.com/lever/postings-api)
+
+## Refresh every day
+
+The **Refresh jobs daily** workflow is scheduled for 6:35 a.m. India time. It runs once a day after the workflow is on the default GitHub branch. The workflow restores the previous board cache, fetches listings, builds the website and uploads a three-day `firstrole-site` artifact. To test it after pushing, open **Actions → Refresh jobs daily → Run workflow** and confirm the run reports the source and public job counts.
+
+For the published site to receive each refresh, connect a Cloudflare Pages project on the Free plan. Set the GitHub repository variable `CLOUDFLARE_PAGES_PROJECT` to its project name. Set repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` using a token with Cloudflare Pages deployment access. Set the Pages production branch to the GitHub default branch. If the Pages project already builds on Git pushes, disable those automatic deployments so this workflow controls the refresh. Add the optional Supabase build variables to GitHub if you are using live sign-in.
+
+One scheduled build per day is within the Cloudflare Pages Free quota of 500 builds per month. Standard GitHub-hosted runners are free for public repositories. GitHub may delay scheduled runs. [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/) · [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [GitHub scheduling behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+
 ## Enable email sign-in
 
 Browsing and applying work for visitors. The `/login` page supports email sign-in links and sign-out once a Supabase project is connected. The app uses Supabase for authentication.
