@@ -12,7 +12,7 @@ import {
   categoryLabels, defaultFilters, filterJobs, filterQuery, findJob, formatDate, formatRefresh,
   jobPath, locationParts, postingDate, readFilters, type Feed, type Filters, type Job,
 } from './jobs';
-import { Login, Pricing } from './pages';
+import { Login, Pricing, ResetPassword } from './pages';
 import './styles.css';
 
 type Theme = 'light' | 'dark';
@@ -320,11 +320,12 @@ function App() {
   const isBoard = path === '/';
   const isPricing = path === '/pricing';
   const isLogin = path === '/login';
+  const isPasswordReset = path === '/reset-password';
   const isProfile = path === '/profile';
   const isQueue = path === '/applications';
 
   useEffect(() => {
-    if (isPricing || isLogin || isProfile) return;
+    if (isPricing || isLogin || isPasswordReset || isProfile) return;
     const controller = new AbortController();
     async function load() {
       try {
@@ -339,22 +340,23 @@ function App() {
     }
     void load();
     return () => controller.abort();
-  }, [attempt, isPricing, isLogin, isProfile]);
+  }, [attempt, isPricing, isLogin, isPasswordReset, isProfile]);
 
   const job = state.status === 'ready' && !isBoard ? findJob(state.feed.jobs, window.location.pathname) : undefined;
   useEffect(() => {
     if (job) document.title = `${job.title} at ${job.company} | FirstRole`;
     else if (isPricing) document.title = 'Pricing | FirstRole';
     else if (isLogin) document.title = 'Log in | FirstRole';
+    else if (isPasswordReset) document.title = 'Set your password | FirstRole';
     else if (isProfile) document.title = 'Profile | FirstRole';
     else if (isQueue) document.title = 'Application queue | FirstRole';
-  }, [job, isPricing, isLogin, isProfile, isQueue]);
+  }, [job, isPricing, isLogin, isPasswordReset, isProfile, isQueue]);
 
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
       <Header path={path} session={session} />
-      {isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : isProfile ? (
+      {isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : isPasswordReset ? <ResetPassword session={session} /> : isProfile ? (
         <ProfilePage workspace={workspace} accountLabel={session.status === 'signed-in' ? 'View account' : 'Log in'} />
       ) : state.status === 'loading' ? (
         <main id="main" className="shell state-page" aria-busy="true"><p role="status">Loading jobs…</p></main>

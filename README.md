@@ -38,17 +38,24 @@ For the published site to receive each refresh, connect a Cloudflare Pages proje
 
 One scheduled build per day is within the Cloudflare Pages Free quota of 500 builds per month. Standard GitHub-hosted runners are free for public repositories. GitHub may delay scheduled runs. [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/) · [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [GitHub scheduling behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
-## Enable email sign-in
+## Enable sign-in
 
 Browsing is open to visitors. FirstRole verifies a Supabase session and confirmed email before releasing employer application links. The public jobs feed contains the listings and their details. On Cloudflare Pages the application endpoint runs as a Pages Function, which uses Workers Free request quota. [Cloudflare Pages Functions pricing](https://developers.cloudflare.com/pages/functions/pricing/)
 
 1. Create a project on the [Supabase Free plan](https://supabase.com/pricing). Open the project's **Connect** dialog and copy the Project URL and publishable key.
-2. In **Authentication → URL Configuration**, set the Site URL to `http://localhost:5173` for local development and add `http://localhost:5173/login` to Redirect URLs. Use the port Vite actually prints. When you deploy, update the Site URL and add the exact deployed `/login` address.
+2. In **Authentication → URL Configuration**, set the Site URL to your deployed site. Add its exact `/login` and `/reset-password` URLs. For local testing, also add `http://localhost:5173/login` and `http://localhost:5173/reset-password`. Use the port Vite actually prints.
 3. From the FirstRole folder, run `Copy-Item .env.example .env.local`. Enter the two values and restart Vite. Keep secret keys and SMTP credentials in the provider dashboards.
 4. For live deployment via GitHub Actions, open **Settings → Secrets and variables → Actions → Variables** in the repository. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Open **Actions → Refresh jobs daily → Run workflow** after setting them. Both variables are read during the build.
-5. Open `/login` on the site you configured. Enter the email address associated with your Supabase project team and open the link in the same browser that requested it. The account avatar appears in the navbar. Select it to view your account or sign out.
+5. Open `/login` and choose **Create an account** to register with email and password, or use an existing account. Leave **Confirm email** enabled. For a test using the built-in sender, use your Supabase team email and open the link in the same browser. Users who originally signed in with an email link can set a password from the account menu. The navbar avatar opens the account page.
 
-The built-in mail sender supports team addresses only and sends two emails per hour. To support students outside your Supabase team, connect a custom SMTP sender in Supabase. The integration is available on the Free plan and the SMTP provider has its own terms and pricing. The pricing page lists the planned Pro offers without payment or checkout links. [Supabase magic links](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [Supabase email delivery limits](https://supabase.com/docs/guides/auth/auth-smtp)
+The built-in mail sender supports team addresses only and sends two emails per hour. Configure custom SMTP for public account confirmations, sign-in links, and password resets. Supabase includes custom SMTP on the Free plan. The mail provider has its own limits and pricing. [Supabase password auth](https://supabase.com/docs/guides/auth/passwords) · [Supabase email delivery limits](https://supabase.com/docs/guides/auth/auth-smtp)
+
+For Google and LinkedIn, copy the callback URL shown in **Authentication → Sign In / Providers**. It uses the form `https://<project-ref>.supabase.co/auth/v1/callback`.
+
+- **Google**. Set up Google Auth Platform for an external audience and make a Web application client. Register the FirstRole site origin and the Supabase callback URL in the client settings. In Supabase, enable Google and enter the client ID and secret. Publish the Google app when it is ready for public use. [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+- **LinkedIn**. Create a LinkedIn Developer app with a LinkedIn Page and app logo. Request the **Sign In with LinkedIn using OpenID Connect** product, then register the Supabase callback URL in the app's Auth settings. In Supabase, enable **LinkedIn (OIDC)** and enter the client ID and secret. [Supabase LinkedIn setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-linkedin)
+
+Enter OAuth client secrets directly in Supabase. Once the login page is deployed, turning on a provider in Supabase makes its button usable without rebuilding FirstRole.
 
 ## Test and inspect the fetcher
 

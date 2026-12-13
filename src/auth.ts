@@ -50,13 +50,58 @@ function getAuth() {
   });
 }
 
+function redirectTo(path = '/login') {
+  return new URL(path, window.location.origin).href;
+}
+
 export async function requestSignIn(email: string) {
   const client = await getAuth();
   const { error } = await client.signInWithOtp({
     email,
-    options: { emailRedirectTo: new URL('/login', window.location.origin).href },
+    options: { emailRedirectTo: redirectTo() },
   });
   if (error) throw error;
+}
+
+export async function signInWithPassword(email: string, password: string) {
+  const client = await getAuth();
+  const { error } = await client.signInWithPassword({ email, password });
+  if (error) throw error;
+}
+
+export async function createAccount(email: string, password: string) {
+  const client = await getAuth();
+  const { error } = await client.signUp({ email, password, options: { emailRedirectTo: redirectTo() } });
+  if (error) throw error;
+}
+
+export async function requestPasswordReset(email: string) {
+  const client = await getAuth();
+  const { error } = await client.resetPasswordForEmail(email, { redirectTo: redirectTo('/reset-password') });
+  if (error) throw error;
+}
+
+export async function updatePassword(password: string) {
+  const client = await getAuth();
+  const { error } = await client.updateUser({ password });
+  if (error) throw error;
+}
+
+export const socialProviders = { google: 'Google', linkedin_oidc: 'LinkedIn' } as const;
+export type SocialProvider = keyof typeof socialProviders;
+
+export async function signInWithProvider(provider: SocialProvider) {
+  const response = await fetch(new URL('/auth/v1/settings', projectUrl), {
+    headers: { apikey: publishableKey }, cache: 'no-store', signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error('Sign-in settings are unavailable.');
+  const settings: { external?: Partial<Record<SocialProvider, boolean>> } = await response.json();
+  if (!settings.external?.[provider]) return false;
+
+  const client = await getAuth();
+  const { error } = await client.signInWithOAuth({ provider, options: { redirectTo: redirectTo() } });
+  if (error) throw error;
+  return true;
 }
 
 export async function signOut() {
@@ -116,6 +161,14 @@ export function useSession(): Session {
 export function signInError(error: unknown) {
   const code = error instanceof Error && 'code' in error ? error.code : null;
   switch (code) {
+    case 'invalid_credentials':
+      return 'That email and password didn’t match. Try again or reset your password.';
+    case 'email_not_confirmed':
+      return 'Check your email for the account confirmation link before signing in.';
+    case 'weak_password':
+      return 'Choose a stronger password with more characters or a mix of letters, numbers, and symbols.';
+    case 'same_password':
+      return 'Choose a password different from your current one.';
     case 'email_address_not_authorized':
       return 'Email delivery is limited to the project team during setup.';
     case 'over_email_send_rate_limit':

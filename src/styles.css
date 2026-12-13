@@ -247,6 +247,12 @@ button { cursor: pointer; }
 .login-form input { min-height: 48px; padding-inline: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--glass); }
 .login-form input::placeholder { color: var(--muted); }
 .login-form .primary-button { margin-top: 5px; }
+.login-form small { color: var(--muted); }
+.login-options { display: flex; flex-wrap: wrap; gap: 0 15px; margin-top: 8px; }
+.login-options .text-button, .login-back { min-height: 44px; }
+.login-back { margin-top: 6px; }
+.login-providers { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 8px; }
+.login-providers .secondary-button { width: 100%; }
 .login-link { display: inline-flex; min-height: 44px; align-items: center; margin-top: 12px; margin-right: 14px; font-size: .89rem; font-weight: 680; color: var(--green); text-decoration: underline; text-underline-offset: 4px; }
 .account-body strong, .form-status { overflow-wrap: anywhere; }
 .login-card .form-error { color: var(--error); }
