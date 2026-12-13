@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowUpRight, Copy } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { AccountAvatar } from './account-avatar';
 import { emptyProfile, profileText, type ApplicationWorkspace, type Profile } from './application-workspace';
 import { applicationLogin, ApplyLoginRequired, fetchApplicationLinks, type Session } from './auth';
 import { jobPath, type Job } from './jobs';
@@ -19,7 +20,7 @@ const fields: { key: keyof Profile; label: string; type?: string; autoComplete?:
   { key: 'resumeLink', label: 'Resume link', type: 'url' },
 ];
 
-export function ProfilePage({ workspace, accountLabel }: { workspace: ApplicationWorkspace; accountLabel: string }) {
+export function ProfilePage({ workspace, session }: { workspace: ApplicationWorkspace; session: Session }) {
   const [draft, setDraft] = useState(workspace.profile);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -64,9 +65,12 @@ export function ProfilePage({ workspace, accountLabel }: { workspace: Applicatio
     <main id="main" className="shell workspace-page">
       <a className="back-link" href="/"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
       <header className="workspace-intro">
-        <h1>Your profile</h1>
+        <div className="profile-heading">
+          {session.status === 'signed-in' && <AccountAvatar session={session} />}
+          <h1>Your profile</h1>
+        </div>
         <p>Save the details you use on job applications. Your profile stays in this browser.</p>
-        <a href="/login" className="login-link">{accountLabel}</a>
+        <a href="/login" className="login-link">{session.status === 'signed-in' ? 'View account' : 'Log in'}</a>
       </header>
       <form className="glass-panel workspace-panel profile-form" onSubmit={save}>
         <div className="profile-fields">

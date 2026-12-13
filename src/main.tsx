@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AccountAvatar } from './account-avatar';
 import { ApplicationQueue, ProfilePage } from './application-pages';
 import { useApplicationWorkspace, type ApplicationWorkspace } from './application-workspace';
 import { applicationLogin, ApplyLoginRequired, fetchApplicationLinks, useSession, type Session } from './auth';
@@ -62,7 +63,7 @@ function Header({ path, session }: { path: string; session: Session }) {
         <div className="nav-actions">
           {session.status === 'signed-in' ? (
             <a href="/login" className="account-avatar icon-button" aria-label="Your account" title="Your account" aria-current={path === '/login' ? 'page' : undefined}>
-              <span aria-hidden="true">{Array.from(session.email)[0].toLocaleUpperCase()}</span>
+              <AccountAvatar session={session} />
             </a>
           ) : (
             <a href="/login" className="nav-login nav-account" aria-current={path === '/login' ? 'page' : undefined}>Log in</a>
@@ -357,7 +358,7 @@ function App() {
       <a className="skip-link" href="#main">Skip to content</a>
       <Header path={path} session={session} />
       {isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : isPasswordReset ? <ResetPassword session={session} /> : isProfile ? (
-        <ProfilePage workspace={workspace} accountLabel={session.status === 'signed-in' ? 'View account' : 'Log in'} />
+        <ProfilePage workspace={workspace} session={session} />
       ) : state.status === 'loading' ? (
         <main id="main" className="shell state-page" aria-busy="true"><p role="status">Loading jobs…</p></main>
       ) : state.status === 'error' ? (

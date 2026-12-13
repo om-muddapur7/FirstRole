@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 
 const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? '';
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? '';
@@ -130,9 +131,25 @@ export async function fetchApplicationLinks(ids: string[]) {
   return result.links;
 }
 
-export type Session =
-  | { status: 'unconfigured' | 'loading' | 'signed-out' | 'error' }
-  | { status: 'signed-in'; email: string };
+function googleProfilePhoto(user: User) {
+  const identity = user.identities?.find(({ provider }) => provider === 'google');
+  if (!identity && user.app_metadata.provider !== 'google') return undefined;
+
+  const candidates = [identity?.identity_data?.picture, identity?.identity_data?.avatar_url,
+    user.user_metadata.picture, user.user_metadata.avatar_url];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === 'https:' && !url.username && !url.password && !url.port
+          && url.hostname.endsWith('.googleusercontent.com')) return url.href;
+    } catch { /* Missing or invalid photo URLs fall back to an initial. */ }
+  }
+  return undefined;
+}
+
+export type SignedInSession = { status: 'signed-in'; email: string; photoUrl?: string };
+export type Session = { status: 'unconfigured' | 'loading' | 'signed-out' | 'error' } | SignedInSession;
 
 export function useSession(): Session {
   const [session, setSession] = useState<Session>({ status: authConfigured ? 'loading' : 'unconfigured' });
@@ -143,8 +160,9 @@ export function useSession(): Session {
     getAuth().then((client) => {
       if (!active) return;
       const { data: { subscription } } = client.onAuthStateChange((_event, current) => {
-        const email = current?.user.email;
-        setSession(email ? { status: 'signed-in', email } : { status: 'signed-out' });
+        const user = current?.user;
+        setSession(user?.email ? { status: 'signed-in', email: user.email, photoUrl: googleProfilePhoto(user) }
+          : { status: 'signed-out' });
       });
       unsubscribe = () => subscription.unsubscribe();
     }).catch(() => {
