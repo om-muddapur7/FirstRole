@@ -2,8 +2,8 @@ const india = /\b(?:india|bharat|bengaluru|bangalore|hyderabad|chennai|mumbai|pu
 const broadRemote = /\b(?:remote|anywhere|worldwide|global|international|apac|asia(?:[- ]pacific)?|emea)\b/i;
 const seniorTitle = /\b(?:senior|sr|lead|staff|principal|manager)\b/i;
 const internship = /\b(?:interns?|internship|apprentice(?:ship)?)\b/i;
-const graduateTitle = /\b(?:graduate(?: [\w-]+){0,3} (?:engineer|developer|analyst|trainee|designer|programme?|role)|(?:new|university) grad(?:uate)?s?)\b/i;
-const fresherText = /\b(?:we welcome (?:recent )?grad(?:uate)?s?|(?:new|recent|fresh) grad(?:uate)?s?|freshers?|no (?:prior )?(?:(?:work|professional) )?experience (?:is )?required)\b/i;
+const graduateTitle = /\b(?:graduate(?: [\w-]+){0,3} (?:engineer|developer|analyst|trainee|designer|programme?|role)|(?:new|university|campus) grad(?:uate)?s?|new college graduate)\b/i;
+const fresherText = /\b(?:we welcome (?:recent )?grad(?:uate)?s?|(?:new|recent|fresh)[- ](?:(?:college|university)[- ])?grad(?:uate)?s?|graduates (?:can|may|are welcome to|are encouraged to) apply|freshers?|no (?:prior )?(?:(?:work|professional) )?experience (?:is )?required)\b/i;
 const yearCounts = /\b(\d+(?:\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten))?\s*(\+)?\s*[- ]?\s*(years?|yrs?|months?|mos?)\b/gi;
 const numbers = 'zero one two three four five six seven eight nine ten'.split(' ');
 
@@ -12,13 +12,16 @@ const categories = [
   ['backend', /\b(?:back[- ]?end|server[- ]side|api engineer)\b/i],
   ['full stack', /\bfull[- ]?stack\b/i],
   ['mobile', /\b(?:android|ios|mobile|flutter|react native)\b/i],
-  ['data', /\b(?:data engineer(?:ing)?|data scien(?:ce|tist)|data analys(?:t|is)|business intelligence|machine learning|ml engineer|ai (?:software )?engineer)\b/i],
-  ['QA', /\b(?:qa|quality assurance|sdet|(?:software )?test engineer)\b/i],
+  ['data', /\b(?:data engineer(?:ing)?|data scien(?:ce|tist)|data analys(?:t|is)|(?:ml|ai) data associate|analytics engineer|business intelligence|machine learning|ml engineer|ai (?:software )?engineer)\b/i],
+  ['QA', /\b(?:qa|quality assurance|sdet|(?:software )?test engineer|software tester)\b/i],
   ['DevOps', /\b(?:devops|sre|site reliability|cloud engineer|infrastructure engineer|platform engineer)\b/i],
   ['design', /\b(?:ui|ux|product design|user research|interaction design|graphic design)\b/i],
-  ['support', /\b(?:technical support|support engineer|it support|customer support|help desk|service desk)\b/i],
+  ['support', /\b(?:technical support|tech support|support engineer|it (?:support|customer service|service management)|customer support|product support|application support|cloud support|support analyst|help desk|service desk|network (?:& svcs |service )?operations?)\b/i],
 ];
-const techIntern = /\b(?:software|engineering|developer|comput(?:er|ing)|technical|cybersecurity|information technology|data|quality assurance|devops|design|support)\b/i;
+const techIntern = /\b(?:software|engineering|developer|comput(?:er|ing)|technical|cybersecurity|security consultant|information technology|it (?:operations|intern|trainee|apprentice)|data|analytics|robotics|quality assurance|devops|design|support|ai)\b/i;
+const softwareRole = /\b(?:software(?: development)? (?:engineer|developer)|sde|web developer)\b/i;
+const thirdParty = /\b(?:this (?:role|job|position) is (?:for|with) (?:one of )?our clients?|hiring on behalf of (?:one of )?(?:a|our) clients?)\b/i;
+const nonTechnicalIntern = /\b(?:hr|human\s+resources|talent\s+acquisition|recruitment|recruiter|people\s+operations|marketing|finance|sales|inventory\s+management|operations\s+management|trainer)\b/i;
 const skills = [
   'JavaScript', 'TypeScript', 'Python', 'Java', 'Go', 'Rust', 'Ruby', 'PHP',
   'C++', 'C#', '.NET', 'Kotlin', 'Swift', 'SQL', 'HTML', 'CSS', 'React',
@@ -47,6 +50,8 @@ function experienceEvidence(text) {
   for (const line of text.split(/\n|(?<=[.!?])\s+(?=[A-Z])/)) {
     if (/^\s*(?:preferred (?:qualifications|skills)|nice[- ]to[- ]haves?|bonus(?: points)?|desirable(?: skills)?)\s*:?\s*$/i.test(line)) preferredSection = true;
     if (/^\s*(?:requirements|required (?:qualifications|skills)|(?:minimum |basic )?qualifications|responsibilities|benefits|what (?:you|we) (?:need|offer))\s*:?\s*$/i.test(line)) preferredSection = false;
+    const labeledYears = /\b(?:years? of (?:relevant |work |professional )?experience|experience in years)\s*:\s*(\d+(?:\.\d+)?)/i.exec(line);
+    if (labeledYears && !preferredSection) evidence.push(Number(labeledYears[1]));
     const counts = [...line.matchAll(yearCounts)];
     for (const [index, match] of counts.entries()) {
       const [, start, end, plus, unit] = match;
@@ -97,14 +102,25 @@ export function filterJob(job) {
   const reject = (reason) => ({ status: 'rejected', reason });
   const review = (reason) => ({ status: 'review', reason });
   if (seniorTitle.test(job.title)) return reject('The title contains a seniority term.');
-  const minimums = experienceEvidence(job.description);
-  if (minimums.some((years) => years >= 2)) return reject('The description requires at least two years of experience.');
+  if (thirdParty.test(job.description)) return reject('The post advertises a position with another employer.');
+  const minimums = experienceEvidence(job.title + '\n' + job.description);
+  if (minimums.some((years) => years >= 2)) return reject('The posting requires at least two years of experience.');
+  if (/\b(?:freshers?|new graduates)\s+(?:are\s+)?(?:not eligible|should not apply|will not be considered)\b/i.test(job.description)) {
+    return reject('The employer explicitly excludes freshers.');
+  }
+  if (/\bwalk[ -]?in\s+(?:drive|interview)\b/i.test(job.title) && !upcomingWalkIn(job)) {
+    return review('The walk-in event needs a current date.');
+  }
   const location = assessLocation(job);
   if (location.status !== 'approved') return location;
 
   const isIntern = internship.test(job.title) || internship.test(job.employmentType ?? '');
   const categoryFrom = (text) => categories.find(([, pattern]) => pattern.test(text))?.[0];
-  const techCategory = categoryFrom(job.title) ?? categoryFrom(job.team ?? '');
+  if (isIntern && nonTechnicalIntern.test(job.title) && !categoryFrom(job.title)) {
+    return review('The internship does not clearly match a FirstRole category.');
+  }
+  const techCategory = categoryFrom(job.title) ?? categoryFrom(job.team ?? '')
+    ?? (softwareRole.test(job.title) ? softwareCategory(job.description) : undefined);
   const category = isIntern && (techCategory || techIntern.test(job.title + ' ' + job.team))
     ? 'internship'
     : techCategory;
@@ -117,4 +133,21 @@ export function filterJob(job) {
     : null;
   if (!experience) return review('The posting does not clearly confirm fresher eligibility.');
   return { status: 'approved', category, reason: location.reason + ' ' + experience };
+}
+
+function upcomingWalkIn(job) {
+  const postedYear = job.publishedAt ? new Date(job.publishedAt).getUTCFullYear() : new Date().getUTCFullYear();
+  const namedDate = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:\s*,?\s*(20\d{2}))?\b/gi;
+  const text = job.title + '\n' + job.description;
+  const dateText = text.split(/\n/).filter((line) => /walk[ -]?in|interview|event date|^\s*date\b/i.test(line)).join('\n');
+  return [...dateText.matchAll(namedDate)].some(([, day, month, year]) =>
+    Date.parse(`${day} ${month} ${year ?? postedYear} 23:59:59 GMT+0530`) >= Date.now());
+}
+
+function softwareCategory(description) {
+  const frontend = /\b(?:front[- ]?end|user interfaces|ui components|html(?:5)?\b.{0,20}\bcss)\b/i.test(description);
+  const backend = /\b(?:back[- ]?end|server[- ]side|REST APIs|microservices)\b/i.test(description);
+  if (/\bfull[- ]?stack\b/i.test(description) || (frontend && backend)) return 'full stack';
+  if (frontend) return 'frontend';
+  if (backend) return 'backend';
 }

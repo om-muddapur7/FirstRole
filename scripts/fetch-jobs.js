@@ -39,7 +39,23 @@ function uniqueListings(jobs) {
     const existing = listings.get(key);
     if (!existing || (existing.status === 'review' && job.status === 'approved')) listings.set(key, job);
   }
-  return [...listings.values()].sort(byNewest);
+  const rank = (job) => job.status === 'approved' ? 0 : 1;
+  const fingerprints = new Set();
+  return [...listings.values()].sort((a, b) => rank(a) - rank(b) || byNewest(a, b)).filter((job) => {
+    const fingerprint = [job.company, job.title, job.location, job.description]
+      .map((value) => value.toLowerCase().trim().replace(/\s+/g, ' ')).join('\u0000');
+    if (fingerprints.has(fingerprint)) return false;
+    fingerprints.add(fingerprint);
+    return true;
+  }).sort(byNewest);
+}
+
+export function buildFeeds(cache) {
+  const jobs = uniqueListings(Object.values(cache.boards).flat());
+  return {
+    publicFeed: { updatedAt: cache.updatedAt, jobs: jobs.filter((job) => job.status === 'approved') },
+    reviewFeed: { updatedAt: cache.updatedAt, jobs: jobs.filter((job) => job.status === 'review') },
+  };
 }
 
 export async function refresh(companies, previous, options = {}) {
@@ -53,7 +69,7 @@ export async function refresh(companies, previous, options = {}) {
     const key = boardKey(company);
     const old = previous.boards[key] ?? [];
     try {
-      const { count, jobs } = await fetchBoard(company, request);
+      const { count, jobs } = await fetchBoard(company, request, undefined, pause);
       if (verify && count === 0) throw new Error('The board returned zero postings.');
       boards[key] = verify ? old : mergeBoard(jobs, old, now().toISOString());
       success += 1;
@@ -64,14 +80,13 @@ export async function refresh(companies, previous, options = {}) {
       logger.error(`${company.name}: ${error.message}${detail}. Kept ${old.length} cached listings.`);
     }
   }
-  const jobs = uniqueListings(Object.values(boards).flat());
   const updatedAt = success > 0 ? now().toISOString() : previous.updatedAt;
+  const cache = { updatedAt, boards };
   return {
     success,
     failed: companies.length - success,
-    cache: { updatedAt, boards },
-    publicFeed: { updatedAt, jobs: jobs.filter((job) => job.status === 'approved') },
-    reviewFeed: { updatedAt, jobs: jobs.filter((job) => job.status === 'review') },
+    cache,
+    ...buildFeeds(cache),
   };
 }
 

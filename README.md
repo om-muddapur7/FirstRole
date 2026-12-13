@@ -43,7 +43,7 @@ npm run verify:boards
 npm run fetch:jobs
 ```
 
-The verification command prints a source posting count for each company and ends with `Verified 5 of 5 boards with postings.` The fetch command prints counts for the public feed and the review queue. Open the output in Notepad or preview a compact list from PowerShell.
+The verification command prints the public posting count for each configured employer. The fetch command prints counts for the approved feed and the review queue. Totals change as employers open or close roles. A full refresh can take several minutes because requests run one at a time. Open the output in Notepad or preview a compact list from PowerShell.
 
 ```powershell
 $feed = Get-Content .\data\jobs.json -Raw | ConvertFrom-Json
@@ -60,6 +60,7 @@ Check a public listing's `applyUrl` against the employer's posting and compare i
 | --- | --- |
 | `companies.json` | Names, ATS platforms and verified board IDs |
 | `scripts/boards.js` | Public endpoint requests and normalization for Greenhouse, Lever and Ashby |
+| `scripts/career-feeds.js` | Public Amazon Jobs, SmartRecruiters, Workable and Recruitee feeds and Accenture careers pages |
 | `scripts/filter.js` | India eligibility, experience, category and skills rules |
 | `scripts/fetch-jobs.js` | Sequential refresh, deduplication, caching and JSON output |
 | `test/` | Filter examples and simulated feed responses |
@@ -69,7 +70,7 @@ Check a public listing's `applyUrl` against the employer's posting and compare i
 | `data/review.json` | Ambiguous listings with a review reason |
 | `data/board-cache.json` | Last successful results per board for the next run |
 
-The fetcher waits at least one second between boards. Run one fetch at a time. If every board fails, the command exits with an error and leaves existing output in place. Removing a board from `companies.json` removes its listings on the next successful refresh. To add a board, enter the exact ID from the employer's careers link and verify it before fetching. Keep the review queue and cache outside the future site's published directory.
+The fetcher waits at least one second between requests. Run one fetch at a time. If every board fails, the command exits with an error and leaves existing output in place. Removing a board from `companies.json` removes its listings on the next successful refresh. To add a board, enter the exact ID from the employer's careers link and verify it before fetching. Keep the review queue and cache outside the future site's published directory.
 
 `firstSeen` and `lastSeen` are FirstRole observation dates. `publishedAt` is the employer's publication date when provided. Skills are keyword matches from the posting. An experience range qualifies when its lower bound is zero or one year. For example, a 0–2 year range admits someone with no experience. Hybrid jobs use `remote: false`. Review entries cover uncertain eligibility, including bare “Remote” or “APAC” locations and roles without a documented entry requirement.
 
@@ -80,4 +81,9 @@ Phase 1 runs locally and uses public read endpoints without a subscription, acco
 - [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html)
 - [Lever Postings API](https://github.com/lever/postings-api)
 - [Ashby Job Postings API](https://developers.ashbyhq.com/docs/public-job-posting-api)
+- [Amazon India job search](https://www.amazon.jobs/en/search?country=IND)
+- [Accenture India careers](https://www.accenture.com/in-en/careers/jobsearch)
+- [SmartRecruiters Posting API](https://developers.smartrecruiters.com/docs/posting-api)
+- [Workable published-jobs feed](https://help.workable.com/hc/en-us/articles/115012771647-Using-the-Workable-API-to-create-a-careers-page)
+- [Recruitee published offers](https://docs.recruitee.com/reference/offers)
 - [GitHub Actions billing and usage](https://docs.github.com/en/actions/concepts/billing-and-usage)

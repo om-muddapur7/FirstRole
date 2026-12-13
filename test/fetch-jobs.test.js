@@ -50,6 +50,17 @@ test('deduplicates tracked URLs and preserves the first-seen date across review 
   assert.equal(second.publicFeed.jobs[0].lastSeen, dayTwo);
 });
 
+test('deduplicates identical reposts with different application URLs', async () => {
+  const result = await refresh([one], initial, options(dayOne, async () => Response.json([
+    leverRow,
+    { ...leverRow, id: 'copy', applyUrl: 'https://jobs.lever.co/example-a/copy/apply' },
+    { ...leverRow, id: 'other-city', applyUrl: 'https://jobs.lever.co/example-a/other-city/apply',
+      categories: { location: 'Pune' } },
+  ])));
+  assert.equal(result.publicFeed.jobs.length, 2);
+  assert.deepEqual(result.publicFeed.jobs.map((job) => job.location).sort(), ['Bangalore', 'Pune']);
+});
+
 test('an unexpected payload preserves the cached board and freshness timestamp', async () => {
   const first = await refresh([one], initial, options(dayOne, async () => Response.json([leverRow])));
   const failed = await refresh([one], first.cache, options(dayTwo, async () => Response.json({ error: 'Unavailable' })));

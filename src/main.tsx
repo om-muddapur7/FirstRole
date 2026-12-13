@@ -25,7 +25,7 @@ function initialTheme(): Theme {
   } catch {
     // The setting can still be changed for the current page.
   }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'light';
 }
 
 function Header({ path, session }: { path: string; session: Session }) {

@@ -2,18 +2,18 @@
 
 :root {
   color-scheme: light;
-  --page: #f3f6f5;
+  --page: #fff;
+  --page-wash: transparent;
   --surface: #fff;
   --glass: #ffffffb8;
   --glass-edge: #ffffffdd;
-  --wash: #dcece6;
   --ink: #1c2a29;
   --muted: #50615d;
   --line: #d7e2de;
   --soft: #edf3f0;
   --green: #22624f;
   --green-bg: #e3f1eb;
-  --hero: #e6f1ec;
+  --hero: #f7faf8;
   --hero-line: #d1e3db;
   --hero-arrow: #34765f;
   --button: #235e4d;
@@ -28,10 +28,10 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --page: #101918;
+  --page-wash: #213b32;
   --surface: #172320;
   --glass: #1a2925bc;
   --glass-edge: #ffffff12;
-  --wash: #213b32;
   --ink: #ecf5f2;
   --muted: #aebebc;
   --line: #344544;
@@ -51,7 +51,7 @@
 
 body {
   margin: 0;
-  background: radial-gradient(ellipse 70rem 30rem at 50% 0, var(--wash), transparent 86%), var(--page);
+  background: radial-gradient(ellipse 70rem 30rem at 50% 0, var(--page-wash), transparent 86%), var(--page);
   color: var(--ink);
 }
 #root { min-height: 100vh; display: flex; flex-direction: column; }
@@ -107,7 +107,7 @@ button { cursor: pointer; }
 .status-dot.active { background: var(--green); }
 .glass-panel, .filters {
   background: var(--glass); backdrop-filter: blur(14px);
-  border: 1px solid var(--glass-edge); box-shadow: var(--shadow);
+  border: 1px solid var(--line); box-shadow: var(--shadow);
 }
 .filters { padding: 12px; border-radius: 17px; }
 .search-field {

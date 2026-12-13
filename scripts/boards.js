@@ -1,10 +1,12 @@
 import { extractSkills } from './filter.js';
+import { accenturePostingId, fetchCareerFeed } from './career-feeds.js';
 
 const endpoints = {
   greenhouse: (id) => `https://boards-api.greenhouse.io/v1/boards/${id}/jobs?content=true`,
   lever: (id) => `https://api.lever.co/v0/postings/${id}?mode=json`,
   ashby: (id) => `https://api.ashbyhq.com/posting-api/job-board/${id}`,
 };
+const careerPlatforms = new Set(['amazon', 'smartrecruiters', 'workable', 'recruitee', 'accenture']);
 
 export function boardKey(company) {
   return `${company.platform}:${company.boardId.toLowerCase()}`;
@@ -15,13 +17,17 @@ export function validateCompanies(companies) {
   const seen = new Set();
   for (const company of companies) {
     if (!company || typeof company.name !== 'string' || !company.name.trim()
-        || !Object.hasOwn(endpoints, company.platform) || typeof company.boardId !== 'string'
+        || (!Object.hasOwn(endpoints, company.platform) && !careerPlatforms.has(company.platform))
+        || typeof company.boardId !== 'string'
         || !/^[a-z0-9][a-z0-9_-]*$/i.test(company.boardId)) {
       throw new Error('Each company needs a name, a supported platform and a board ID.');
     }
     const key = boardKey(company);
     if (seen.has(key)) throw new Error(`Duplicate board in companies.json: ${key}`);
     seen.add(key);
+    if (company.platform === 'accenture' && !accenturePostingId.test(company.boardId)) {
+      throw new Error('An Accenture source needs an exact posting ID from its careers portal.');
+    }
   }
   return companies;
 }
@@ -52,6 +58,9 @@ function combine(values) {
 }
 
 function fieldsFor(row, platform) {
+  if (careerPlatforms.has(platform)) {
+    return { ...row, description: typeof row.description === 'string' ? htmlToText(row.description) : '' };
+  }
   switch (platform) {
     case 'greenhouse':
       return {
@@ -64,7 +73,8 @@ function fieldsFor(row, platform) {
     case 'lever':
       return {
         title: row.text, url: row.applyUrl ?? row.hostedUrl,
-        location: combine([row.categories?.allLocations ?? [], row.categories?.location]),
+        location: combine([row.categories?.allLocations ?? [], row.categories?.location,
+          row.country?.toUpperCase() === 'IN' ? 'India' : undefined]),
         description: [
           row.descriptionPlain ?? htmlToText(row.description ?? ''),
           ...(row.lists ?? []).map(({ text, content }) => [htmlToText(text ?? ''), htmlToText(content ?? '')].join('\n')),
@@ -135,9 +145,15 @@ export function normalizeBoard(payload, company) {
   };
 }
 
-export async function fetchBoard(company, request, signal = AbortSignal.timeout(20_000)) {
+export async function fetchBoard(company, request, signal, pause) {
+  if (careerPlatforms.has(company.platform)) {
+    const { count, jobs } = await fetchCareerFeed(company, request, signal, pause);
+    return { count, jobs: jobs.map((job) => normalizeRow(job, company)) };
+  }
   const url = endpoints[company.platform](encodeURIComponent(company.boardId));
-  const response = await request(url, { signal, redirect: 'error', headers: { Accept: 'application/json' } });
+  const response = await request(url, {
+    signal: signal ?? AbortSignal.timeout(20_000), redirect: 'error', headers: { Accept: 'application/json' },
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return normalizeBoard(await response.json(), company);
 }
