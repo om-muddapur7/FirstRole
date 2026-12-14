@@ -351,7 +351,7 @@ function App() {
   const [state, setState] = useState<FeedState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const session = useSession();
-  const workspace = useApplicationWorkspace();
+  const workspace = useApplicationWorkspace(session.status === 'signed-in' ? session : undefined);
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   const isHome = path === '/';
   const isBoard = path === '/jobs';
@@ -395,7 +395,9 @@ function App() {
       <a className="skip-link" href="#main">Skip to content</a>
       <Header path={path} session={session} />
       {isHome ? <Home /> : isPricing ? <Pricing /> : isLogin ? <Login session={session} /> : isPasswordReset ? <ResetPassword session={session} /> : isProfile ? (
-        <ProfilePage workspace={workspace} session={session} />
+        session.status === 'loading' || !workspace.profileReady
+          ? <main id="main" className="shell state-page"><p role="status">Loading your profile…</p></main>
+          : <ProfilePage key={workspace.profileKey} workspace={workspace} session={session} />
       ) : state.status === 'loading' ? (
         <main id="main" className="shell state-page" aria-busy="true"><p role="status">Loading jobs…</p></main>
       ) : state.status === 'error' ? (

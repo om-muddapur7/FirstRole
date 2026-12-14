@@ -24,7 +24,7 @@ npm run preview
 
 ## Profile and application queue
 
-LinkedIn sign-in fills blank name and email fields from the account. For additional details, import a text-based PDF, DOCX, or TXT résumé up to 8 MB. FirstRole reads the file in the browser, fills blanks with details it recognises, and saves the profile only after you review it and click **Save profile**. Scanned PDFs need a text layer for import.
+LinkedIn sign-in fills and saves blank name and email fields from the account. Import a PDF, DOCX, or TXT résumé up to 8 MB to save the file and autofill recognised details and links. The saved profile and résumé are available when you sign back into the same account in the same browser. Review imported details and click **Save profile** after making edits. Text extraction from scanned PDFs requires a text layer.
 
 Open **Profile**, fill in your contact details and any optional information, and click **Save profile**. The profile is saved in this browser, so use a browser profile you control. Use **Delete profile** to remove it.
 

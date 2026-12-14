@@ -23,22 +23,37 @@ const fields: { key: keyof Profile; label: string; type?: string; autoComplete?:
 
 export function ProfilePage({ workspace, session }: { workspace: ApplicationWorkspace; session: Session }) {
   const [draft, setDraft] = useState(workspace.profile);
+  const draftRef = useRef(workspace.profile);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [importMessage, setImportMessage] = useState<{ text: string; error?: true } | null>(null);
   const importedLinkedInEmail = useRef<string | undefined>(undefined);
   const linkedIn = session.status === 'signed-in' ? session.linkedInProfile : undefined;
-  const saved = Object.values(workspace.profile).some(Boolean);
+  const saved = Boolean(workspace.resume) || Object.values(workspace.profile).some(Boolean);
+  const busy = importing || saving;
+
+  function updateDraft(next: Profile) {
+    draftRef.current = next;
+    setDraft(next);
+  }
 
   useEffect(() => {
     if (!linkedIn?.email || importedLinkedInEmail.current === linkedIn.email) return;
     importedLinkedInEmail.current = linkedIn.email;
-    setDraft((current) => fillProfileBlanks(current, linkedIn));
-  }, [linkedIn]);
+    const current = draftRef.current;
+    const filled = fillProfileBlanks(current, linkedIn);
+    if (Object.entries(filled).every(([key, value]) => current[key as keyof Profile] === value)) return;
+    updateDraft(filled);
+    setSaving(true);
+    void workspace.saveProfile(filled).then((ok) => {
+      if (!ok) setImportMessage({ error: true, text: 'LinkedIn filled this form, but the browser could not save it.' });
+    }).finally(() => setSaving(false));
+  }, [linkedIn, workspace.saveProfile]);
 
   function change(key: keyof Profile, value: string) {
-    setDraft((current) => ({ ...current, [key]: value }));
+    updateDraft({ ...draftRef.current, [key]: value });
     setNotice('');
     setError('');
   }
@@ -50,13 +65,15 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
     setImporting(true);
     setImportMessage(null);
     try {
-      const suggestions = await readResume(file);
-      if (!Object.values(suggestions).some(Boolean)) {
-        setImportMessage({ error: true, text: 'No profile details could be identified in this résumé. You can fill in the form directly.' });
-        return;
-      }
-      setDraft((current) => fillProfileBlanks(current, suggestions));
-      setImportMessage({ text: 'Résumé read. Review the suggested details before saving.' });
+      const { fields, links } = await readResume(file);
+      const next = fillProfileBlanks(draftRef.current, fields);
+      updateDraft(next);
+      const saved = await workspace.saveProfile(next, { file, name: file.name, links });
+      setImportMessage(saved ? {
+        text: Object.values(fields).some(Boolean)
+          ? 'Résumé and detected details saved. Review the fields below.'
+          : 'Résumé saved. No readable profile details were detected in this file.',
+      } : { error: true, text: 'Résumé read, but browser storage could not save the file or profile.' });
     } catch (failure) {
       setImportMessage({ error: true, text: failure instanceof ResumeImportError ? failure.message : 'This résumé could not be read. Try another file.' });
     } finally {
@@ -64,7 +81,7 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
     }
   }
 
-  function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const profile = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])) as Profile;
     setNotice('');
@@ -72,25 +89,62 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
       setError('Enter your first name, last name and email address.');
       return;
     }
-    if (!workspace.saveProfile(profile)) {
+    setSaving(true);
+    const ok = await workspace.saveProfile(profile);
+    setSaving(false);
+    if (!ok) {
       setError('This browser blocked local storage. Your profile could not be saved.');
       return;
     }
-    setDraft(profile);
+    updateDraft(profile);
     setError('');
     setNotice('Profile saved on this browser.');
   }
 
-  function clear() {
-    if (!window.confirm('Delete the profile saved in this browser?')) return;
-    if (workspace.saveProfile({ ...emptyProfile })) {
-      setDraft({ ...emptyProfile });
+  async function clear() {
+    if (!window.confirm('Delete the profile and any résumé saved in this browser?')) return;
+    setSaving(true);
+    const ok = await workspace.saveProfile({ ...emptyProfile }, null);
+    setSaving(false);
+    if (ok) {
+      updateDraft({ ...emptyProfile });
+      setImportMessage(null);
       setError('');
       setNotice('Profile deleted from this browser.');
     } else {
       setNotice('');
       setError('This browser blocked local storage. Your profile could not be deleted.');
     }
+  }
+
+  function downloadResume() {
+    if (!workspace.resume) return;
+    const url = URL.createObjectURL(workspace.resume.file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = workspace.resume.name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+
+  async function removeResume() {
+    setSaving(true);
+    const ok = await workspace.saveProfile(undefined, null);
+    setSaving(false);
+    setImportMessage(ok ? { text: 'Résumé removed.' } : { error: true, text: 'The résumé could not be removed.' });
+  }
+
+  async function fillFromLinkedIn() {
+    if (!linkedIn) return;
+    const next = fillProfileBlanks(draftRef.current, linkedIn);
+    updateDraft(next);
+    setSaving(true);
+    const ok = await workspace.saveProfile(next);
+    setSaving(false);
+    setImportMessage(ok ? { text: 'LinkedIn account details saved to blank fields.' }
+      : { error: true, text: 'LinkedIn filled this form, but the browser could not save it.' });
   }
 
   return (
@@ -107,21 +161,29 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
       <form className="glass-panel workspace-panel profile-form" onSubmit={save}>
         <section className="profile-import" aria-labelledby="profile-import-title">
           <h2 id="profile-import-title">Autofill your profile</h2>
-          <p>LinkedIn sign-in can fill your name and email. Import a PDF, DOCX, or TXT résumé up to 8 MB to fill more blank fields. Your file stays in this browser.</p>
+          <p>Import a PDF, DOCX, or TXT résumé up to 8 MB. FirstRole saves the file and fills blank fields in this browser.</p>
           <div className="workspace-actions">
             <label className="profile-field resume-file">
               <span>Résumé file</span>
-              <input type="file" accept={resumeFileTypes} disabled={importing} onChange={importResume} />
+              <input type="file" accept={resumeFileTypes} disabled={busy} onChange={importResume} />
             </label>
-            {linkedIn && <button type="button" className="secondary-button" disabled={importing} onClick={() => {
-              setDraft((current) => fillProfileBlanks(current, linkedIn));
-              setImportMessage({ text: 'LinkedIn account details applied to blank fields.' });
-            }}>Fill from LinkedIn</button>}
+            {linkedIn && <button type="button" className="secondary-button" disabled={busy} onClick={fillFromLinkedIn}>Fill from LinkedIn</button>}
           </div>
+          {workspace.resume && <div className="saved-resume">
+            <strong>{workspace.resume.name}</strong>
+            <div className="workspace-actions">
+              <button type="button" className="text-button" disabled={busy} onClick={downloadResume}>Download résumé</button>
+              <button type="button" className="text-button" disabled={busy} onClick={removeResume}>Remove résumé</button>
+            </div>
+            {workspace.resume.links.length > 0 && <details>
+              <summary>Links found in your résumé ({workspace.resume.links.length})</summary>
+              <ul>{workspace.resume.links.map((url) => <li key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a></li>)}</ul>
+            </details>}
+          </div>}
           {importing && <p role="status">Reading résumé…</p>}
           {importMessage && <p className={`workspace-feedback${importMessage.error ? ' form-error' : ''}`} role={importMessage.error ? 'alert' : 'status'}>{importMessage.text}</p>}
         </section>
-        <div className="profile-fields">
+        <fieldset className="profile-fields" disabled={saving}>
           {fields.map(({ key, label, type = 'text', autoComplete = 'off', required }) => (
             <label className="profile-field" key={key}>
               <span>{label}{required && <span className="required-mark" aria-hidden="true"> *</span>}</span>
@@ -142,10 +204,10 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
             <span>Short introduction</span>
             <textarea rows={4} maxLength={2000} value={draft.summary} onChange={(event) => change('summary', event.target.value)} />
           </label>
-        </div>
+        </fieldset>
         <div className="workspace-actions">
-          <button type="submit" className="primary-button" disabled={importing}>Save profile</button>
-          {saved && <button type="button" className="text-button" disabled={importing} onClick={clear}>Delete profile</button>}
+          <button type="submit" className="primary-button" disabled={busy}>Save profile</button>
+          {saved && <button type="button" className="text-button" disabled={busy} onClick={clear}>Delete profile</button>}
           {workspace.selected.length > 0 && <a href="/applications" className="queue-link">View application queue</a>}
         </div>
         {notice && <p className="workspace-feedback" role="status">{notice}</p>}

@@ -10,7 +10,7 @@ const { outputText } = ts.transpileModule(source, {
 const { fillProfileBlanks, profileFromResume } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 
 test('extracts contact details and clearly labelled education from a résumé', () => {
-  const result = profileFromResume([
+  const { fields: result } = profileFromResume([
     'Curriculum Vitae', 'Nisha Shah', 'Email: nisha@example.test', 'Phone: +91 91234 56789',
     'Location: Pune', 'linkedin.com/in/nisha-shah', 'GitHub: https://github.com/nisha', 'Education',
     'BTech, Example College, 2022–2026', 'Graduation year: 2026', 'Experience', 'Intern',
@@ -28,10 +28,26 @@ test('extracts contact details and clearly labelled education from a résumé', 
 });
 
 test('leaves ambiguous dates empty and ignores lookalike URLs', () => {
-  const result = profileFromResume('Software Engineer\nnotgithub.com/nisha\nEducation\n2022–2026\nProjects\nExample');
+  const { fields: result } = profileFromResume('Software Engineer\nnotgithub.com/nisha\nEducation\n2022–2026\nProjects\nExample');
   assert.equal(result.firstName, '');
   assert.equal(result.graduationYear, undefined);
   assert.equal(result.gitHub, undefined);
+});
+
+test('reads embedded links, handles bare portfolio domains and keeps extra URLs', () => {
+  const result = profileFromResume('Nisha Shah\nnisha@example.test\nWebsite | nisha.dev\nGitHub: github.com/nisha/work\nSkills: Node.js, React.js', [
+    { label: 'Portfolio', url: 'https://nisha.design/work' },
+    { label: 'LinkedIn', url: 'https://www.linkedin.com/in/nisha-shah/' },
+    { label: 'Download CV', url: 'https://drive.google.com/file/example' },
+    { label: 'Unsafe', url: 'javascript:alert(1)' },
+  ]);
+  assert.equal(result.fields.portfolio, 'https://nisha.design/work');
+  assert.equal(result.fields.linkedIn, 'https://www.linkedin.com/in/nisha-shah/');
+  assert.equal(result.fields.gitHub, 'https://github.com/nisha');
+  assert.equal(result.fields.resumeLink, 'https://drive.google.com/file/example');
+  assert(result.links.includes('https://nisha.dev/'));
+  assert(result.links.includes('https://github.com/nisha/work'));
+  assert.equal(result.links.length, 5);
 });
 
 test('autofill preserves existing values and fills blanks', () => {

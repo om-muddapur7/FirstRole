@@ -314,6 +314,11 @@ button { cursor: pointer; }
 .profile-import .form-error { color: var(--error); }
 .resume-file { flex: 1 1 230px; }
 .resume-file input { width: 100%; }
+.saved-resume { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .88rem; overflow-wrap: anywhere; }
+.saved-resume details { margin-top: 6px; }
+.saved-resume summary { cursor: pointer; }
+.saved-resume ul { display: grid; gap: 6px; margin-top: 8px; }
+.saved-resume a { color: var(--green); text-decoration: underline; }
 .workspace-feedback { margin-top: 12px; font-size: .9rem; overflow-wrap: anywhere; }
 .workspace-feedback.form-error, .detail-sidebar .form-error { color: var(--error); }
 .queue-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-weight: 680; text-decoration: underline; text-underline-offset: 3px; }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { storedProfile, type SavedProfile, type SavedResume } from './profile-storage';
 
 export const emptyProfile = {
   firstName: '', lastName: '', email: '', phone: '', city: '', education: '',
@@ -26,9 +27,49 @@ function readWorkspace(): SavedWorkspace {
   return { profile: { ...emptyProfile }, selected: [], opened: [] };
 }
 
-export function useApplicationWorkspace() {
+const guestProfileKey = 'guest';
+
+export function useApplicationWorkspace(account?: { userId: string; email: string }) {
   const [value, setValue] = useState(readWorkspace);
   const [storageWarning, setStorageWarning] = useState(false);
+  const profileKey = account ? 'account:' + account.userId : guestProfileKey;
+  const accountEmail = account?.email.toLowerCase();
+  const [profileState, setProfileState] = useState<{ key: string; data: SavedProfile }>({ key: '', data: { profile: emptyProfile } });
+
+  useEffect(() => {
+    let active = true;
+    async function loadProfile() {
+      const legacy = { profile: readWorkspace().profile };
+      let data = await storedProfile(profileKey);
+      if (!data) {
+        const guest = accountEmail ? await storedProfile(guestProfileKey) ?? legacy : legacy;
+        const matches = !accountEmail || guest.profile.email.trim().toLowerCase() === accountEmail;
+        data = matches && Object.values(guest.profile).some(Boolean)
+          ? await storedProfile(profileKey, (previous) => previous ?? guest)
+          : undefined;
+      }
+      if (active) setProfileState({ key: profileKey, data: data ?? { profile: emptyProfile } });
+    }
+    void loadProfile().catch(() => {
+      const legacy = readWorkspace().profile;
+      const profile = !accountEmail || legacy.email.trim().toLowerCase() === accountEmail ? legacy : emptyProfile;
+      if (active) setProfileState({ key: profileKey, data: { profile } });
+    });
+    return () => { active = false; };
+  }, [profileKey, accountEmail]);
+
+  async function saveProfile(profile: Profile | undefined, resume?: SavedResume | null) {
+    try {
+      const data = await storedProfile(profileKey, (previous) => ({
+        profile: profile ?? previous?.profile ?? emptyProfile,
+        resume: resume === undefined ? previous?.resume : resume ?? undefined,
+      }));
+      if (data) setProfileState((current) => current.key === profileKey ? { key: profileKey, data } : current);
+      return Boolean(data);
+    } catch {
+      return false;
+    }
+  }
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
@@ -38,7 +79,7 @@ export function useApplicationWorkspace() {
     return () => window.removeEventListener('storage', sync);
   }, []);
 
-  function update(next: SavedWorkspace, keepInMemory = true) {
+  function update(next: SavedWorkspace) {
     try {
       if (next.selected.length || next.opened.length || Object.values(next.profile).some(Boolean)) {
         window.localStorage.setItem(storageKey, JSON.stringify(next));
@@ -49,7 +90,7 @@ export function useApplicationWorkspace() {
       setStorageWarning(false);
       return true;
     } catch {
-      if (keepInMemory) setValue(next);
+      setValue(next);
       setStorageWarning(true);
       return false;
     }
@@ -57,8 +98,12 @@ export function useApplicationWorkspace() {
 
   return {
     ...value,
+    profile: profileState.key === profileKey ? profileState.data.profile : emptyProfile,
+    resume: profileState.key === profileKey ? profileState.data.resume : undefined,
+    profileKey,
+    profileReady: profileState.key === profileKey,
     storageWarning,
-    saveProfile: (profile: Profile) => update({ ...value, profile }, false),
+    saveProfile,
     toggleJob: (id: string) => update({
       ...value,
       selected: value.selected.includes(id) ? value.selected.filter((selected) => selected !== id) : [...value.selected, id],

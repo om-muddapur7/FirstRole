@@ -166,7 +166,7 @@ function linkedInProfile(user: User, email: string): Partial<Profile> | undefine
   };
 }
 
-export type SignedInSession = { status: 'signed-in'; email: string; photoUrl?: string; linkedInProfile?: Partial<Profile> };
+export type SignedInSession = { status: 'signed-in'; userId: string; email: string; photoUrl?: string; linkedInProfile?: Partial<Profile> };
 export type Session = { status: 'unconfigured' | 'loading' | 'signed-out' | 'error' } | SignedInSession;
 
 export function useSession(): Session {
@@ -180,7 +180,7 @@ export function useSession(): Session {
       const { data: { subscription } } = client.onAuthStateChange((_event, current) => {
         const user = current?.user;
         setSession(user?.email ? {
-          status: 'signed-in', email: user.email, photoUrl: googleProfilePhoto(user), linkedInProfile: linkedInProfile(user, user.email),
+          status: 'signed-in', userId: user.id, email: user.email, photoUrl: googleProfilePhoto(user), linkedInProfile: linkedInProfile(user, user.email),
         }
           : { status: 'signed-out' });
       });
