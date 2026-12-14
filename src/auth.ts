@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
+import type { Profile } from './application-workspace';
 
 const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? '';
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? '';
@@ -148,7 +149,24 @@ function googleProfilePhoto(user: User) {
   return undefined;
 }
 
-export type SignedInSession = { status: 'signed-in'; email: string; photoUrl?: string };
+function linkedInProfile(user: User, email: string): Partial<Profile> | undefined {
+  const identity = user.identities?.find(({ provider }) => provider === 'linkedin_oidc');
+  if (!identity && user.app_metadata.provider !== 'linkedin_oidc') return undefined;
+
+  const details: Record<string, unknown> = {
+    ...(user.app_metadata.provider === 'linkedin_oidc' ? user.user_metadata : {}),
+    ...identity?.identity_data,
+  };
+  const name = typeof details.name === 'string' ? details.name : details.full_name;
+  const [first, ...last] = typeof name === 'string' ? name.trim().split(/\s+/) : [];
+  return {
+    firstName: typeof details.given_name === 'string' ? details.given_name.trim().slice(0, 254) : first?.slice(0, 254),
+    lastName: typeof details.family_name === 'string' ? details.family_name.trim().slice(0, 254) : last.join(' ').slice(0, 254),
+    email,
+  };
+}
+
+export type SignedInSession = { status: 'signed-in'; email: string; photoUrl?: string; linkedInProfile?: Partial<Profile> };
 export type Session = { status: 'unconfigured' | 'loading' | 'signed-out' | 'error' } | SignedInSession;
 
 export function useSession(): Session {
@@ -161,7 +179,9 @@ export function useSession(): Session {
       if (!active) return;
       const { data: { subscription } } = client.onAuthStateChange((_event, current) => {
         const user = current?.user;
-        setSession(user?.email ? { status: 'signed-in', email: user.email, photoUrl: googleProfilePhoto(user) }
+        setSession(user?.email ? {
+          status: 'signed-in', email: user.email, photoUrl: googleProfilePhoto(user), linkedInProfile: linkedInProfile(user, user.email),
+        }
           : { status: 'signed-out' });
       });
       unsubscribe = () => subscription.unsubscribe();

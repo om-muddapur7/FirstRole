@@ -1,9 +1,10 @@
 import { ArrowLeft, ArrowUpRight, Copy } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AccountAvatar } from './account-avatar';
 import { emptyProfile, profileText, type ApplicationWorkspace, type Profile } from './application-workspace';
 import { applicationLogin, ApplyLoginRequired, fetchApplicationLinks, type Session } from './auth';
 import { jobPath, type Job } from './jobs';
+import { fillProfileBlanks, readResume, ResumeImportError, resumeFileTypes } from './profile-import';
 
 const fields: { key: keyof Profile; label: string; type?: string; autoComplete?: string; required?: boolean }[] = [
   { key: 'firstName', label: 'First name', autoComplete: 'given-name', required: true },
@@ -24,12 +25,43 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
   const [draft, setDraft] = useState(workspace.profile);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importMessage, setImportMessage] = useState<{ text: string; error?: true } | null>(null);
+  const importedLinkedInEmail = useRef<string | undefined>(undefined);
+  const linkedIn = session.status === 'signed-in' ? session.linkedInProfile : undefined;
   const saved = Object.values(workspace.profile).some(Boolean);
 
+  useEffect(() => {
+    if (!linkedIn?.email || importedLinkedInEmail.current === linkedIn.email) return;
+    importedLinkedInEmail.current = linkedIn.email;
+    setDraft((current) => fillProfileBlanks(current, linkedIn));
+  }, [linkedIn]);
+
   function change(key: keyof Profile, value: string) {
-    setDraft({ ...draft, [key]: value });
+    setDraft((current) => ({ ...current, [key]: value }));
     setNotice('');
     setError('');
+  }
+
+  async function importResume(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setImporting(true);
+    setImportMessage(null);
+    try {
+      const suggestions = await readResume(file);
+      if (!Object.values(suggestions).some(Boolean)) {
+        setImportMessage({ error: true, text: 'No profile details could be identified in this résumé. You can fill in the form directly.' });
+        return;
+      }
+      setDraft((current) => fillProfileBlanks(current, suggestions));
+      setImportMessage({ text: 'Résumé read. Review the suggested details before saving.' });
+    } catch (failure) {
+      setImportMessage({ error: true, text: failure instanceof ResumeImportError ? failure.message : 'This résumé could not be read. Try another file.' });
+    } finally {
+      setImporting(false);
+    }
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -73,6 +105,22 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
         <a href="/login" className="login-link">{session.status === 'signed-in' ? 'View account' : 'Log in'}</a>
       </header>
       <form className="glass-panel workspace-panel profile-form" onSubmit={save}>
+        <section className="profile-import" aria-labelledby="profile-import-title">
+          <h2 id="profile-import-title">Autofill your profile</h2>
+          <p>LinkedIn sign-in can fill your name and email. Import a PDF, DOCX, or TXT résumé up to 8 MB to fill more blank fields. Your file stays in this browser.</p>
+          <div className="workspace-actions">
+            <label className="profile-field resume-file">
+              <span>Résumé file</span>
+              <input type="file" accept={resumeFileTypes} disabled={importing} onChange={importResume} />
+            </label>
+            {linkedIn && <button type="button" className="secondary-button" disabled={importing} onClick={() => {
+              setDraft((current) => fillProfileBlanks(current, linkedIn));
+              setImportMessage({ text: 'LinkedIn account details applied to blank fields.' });
+            }}>Fill from LinkedIn</button>}
+          </div>
+          {importing && <p role="status">Reading résumé…</p>}
+          {importMessage && <p className={`workspace-feedback${importMessage.error ? ' form-error' : ''}`} role={importMessage.error ? 'alert' : 'status'}>{importMessage.text}</p>}
+        </section>
         <div className="profile-fields">
           {fields.map(({ key, label, type = 'text', autoComplete = 'off', required }) => (
             <label className="profile-field" key={key}>
@@ -96,8 +144,8 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
           </label>
         </div>
         <div className="workspace-actions">
-          <button type="submit" className="primary-button">Save profile</button>
-          {saved && <button type="button" className="text-button" onClick={clear}>Delete profile</button>}
+          <button type="submit" className="primary-button" disabled={importing}>Save profile</button>
+          {saved && <button type="button" className="text-button" disabled={importing} onClick={clear}>Delete profile</button>}
           {workspace.selected.length > 0 && <a href="/applications" className="queue-link">View application queue</a>}
         </div>
         {notice && <p className="workspace-feedback" role="status">{notice}</p>}

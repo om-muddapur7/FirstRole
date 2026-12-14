@@ -307,6 +307,13 @@ button { cursor: pointer; }
 .workspace-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; }
 .workspace-actions .secondary-button { margin-top: 0; display: inline-flex; align-items: center; gap: 7px; }
 .profile-form > .workspace-actions { margin-top: 18px; }
+.profile-import { margin-bottom: 22px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.profile-import h2 { font-size: 1.12rem; font-weight: 750; }
+.profile-import p { margin-block: 6px 12px; color: var(--muted); line-height: 1.5; font-size: .9rem; }
+.profile-import .workspace-actions { align-items: flex-end; }
+.profile-import .form-error { color: var(--error); }
+.resume-file { flex: 1 1 230px; }
+.resume-file input { width: 100%; }
 .workspace-feedback { margin-top: 12px; font-size: .9rem; overflow-wrap: anywhere; }
 .workspace-feedback.form-error, .detail-sidebar .form-error { color: var(--error); }
 .queue-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-weight: 680; text-decoration: underline; text-underline-offset: 3px; }

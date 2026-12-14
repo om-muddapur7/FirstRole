@@ -4,7 +4,7 @@ FirstRole lists fresher-friendly tech postings in India. Applications go to the 
 
 ## Run the website in PowerShell
 
-Use Node.js 22.12 or newer on the 22 or 24 LTS line. If you need Node.js, install it from [Node.js Downloads](https://nodejs.org/en/download) and reopen PowerShell. Run these commands from the original FirstRole folder, or replace the path with your checkout.
+Use Node.js 22.13 or newer on the 22 or 24 LTS line. If you need Node.js, install it from [Node.js Downloads](https://nodejs.org/en/download) and reopen PowerShell. Run these commands from the original FirstRole folder, or replace the path with your checkout.
 
 ```powershell
 Set-Location 'E:\Codex\2026-12-12\firstrole-build-prompt-paste-into-an\outputs\firstrole'
@@ -23,6 +23,8 @@ npm run preview
 ```
 
 ## Profile and application queue
+
+LinkedIn sign-in fills blank name and email fields from the account. For additional details, import a text-based PDF, DOCX, or TXT résumé up to 8 MB. FirstRole reads the file in the browser, fills blanks with details it recognises, and saves the profile only after you review it and click **Save profile**. Scanned PDFs need a text layer for import.
 
 Open **Profile**, fill in your contact details and any optional information, and click **Save profile**. The profile is saved in this browser, so use a browser profile you control. Use **Delete profile** to remove it.
 
