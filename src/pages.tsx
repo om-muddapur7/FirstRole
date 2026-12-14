@@ -2,9 +2,10 @@ import { ArrowRight, Check, Mail } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   applicationReturn, createAccount, readApplicationReturn, requestPasswordReset, requestSignIn,
-  saveApplicationReturn, signInError, signInWithPassword, signInWithProvider, signOut, socialProviders,
+  saveApplicationReturn, signInError, signInWithGoogleCredential, signInWithPassword, signInWithProvider, signOut, socialProviders,
   updatePassword, type Session, type SocialProvider,
 } from './auth';
+import { GoogleSignIn } from './google-sign-in';
 
 const plans = [
   { name: 'Free', price: '₹0', period: 'forever' },
@@ -143,6 +144,20 @@ export function Login({ session }: { session: Session }) {
     setBusy(false);
   }
 
+  async function useGoogleCredential(token: string, nonce: string) {
+    if (busy) return false;
+    begin();
+    try {
+      await signInWithGoogleCredential(token, nonce);
+      return true;
+    } catch {
+      setError('Google sign-in could not be completed. Try again or use email.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function leave() {
     begin();
     try {
@@ -197,7 +212,7 @@ export function Login({ session }: { session: Session }) {
                   <button type="button" className="text-button" disabled={busy} onClick={() => switchMode('link')}>Email me a sign-in link</button>
                 </div>
                 <div className="login-providers" role="group" aria-label="Social sign-in">
-                  <button type="button" className="secondary-button" disabled={busy} onClick={() => void useProvider('google')}>Continue with Google</button>
+                  <GoogleSignIn busy={busy} onCredential={useGoogleCredential} onRedirect={() => void useProvider('google')} />
                   <button type="button" className="secondary-button" disabled={busy} onClick={() => void useProvider('linkedin_oidc')}>Continue with LinkedIn</button>
                 </div>
               </>

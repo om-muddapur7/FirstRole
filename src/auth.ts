@@ -92,6 +92,12 @@ export async function updatePassword(password: string) {
 export const socialProviders = { google: 'Google', linkedin_oidc: 'LinkedIn' } as const;
 export type SocialProvider = keyof typeof socialProviders;
 
+export async function signInWithGoogleCredential(token: string, nonce: string) {
+  const client = await getAuth();
+  const { error } = await client.signInWithIdToken({ provider: 'google', token, nonce });
+  if (error) throw error;
+}
+
 export async function signInWithProvider(provider: SocialProvider) {
   const response = await fetch(new URL('/auth/v1/settings', projectUrl), {
     headers: { apikey: publishableKey }, cache: 'no-store', signal: AbortSignal.timeout(8000),
