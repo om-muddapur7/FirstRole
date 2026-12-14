@@ -385,3 +385,8 @@ html { scroll-padding-top: 92px; }
 @media (prefers-reduced-motion: reduce) {
   .job-card { transition: none; }
 }
+
+.profile-section { min-width: 0; margin: 22px 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; }
+.profile-section legend { padding: 0 7px; font-weight: 750; }
+.list-heading { flex-wrap: wrap; gap: 10px; }
+.list-heading .workspace-actions { align-items: center; }

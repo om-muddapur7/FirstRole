@@ -196,6 +196,7 @@ function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspac
   const query = filterQuery(filters);
   const jobs = filterJobs(feed.jobs, filters);
   const selected = new Set(workspace.selected);
+  const unselected = jobs.filter((job) => !selected.has(job.id));
 
   function updateFilters(next: Filters) {
     setFilters(next);
@@ -233,8 +234,11 @@ function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspac
 
         <div className="list-heading">
           <p role="status">{jobs.length} {jobs.length === 1 ? 'role' : 'roles'}{query ? ` of ${feed.jobs.length}` : ''}</p>
+          <div className="workspace-actions">
+          {unselected.length > 0 && <button type="button" className="secondary-button" onClick={() => workspace.selectJobs(unselected.map((job) => job.id))}>Select all {query ? 'matches' : 'jobs'}</button>}
           {query ? <button type="button" className="text-button" onClick={() => updateFilters(defaultFilters)}>Clear filters</button>
             : jobs.length > 0 && <span>Newest first</span>}
+          </div>
         </div>
         {selected.size > 0 && <div className="selection-bar glass-panel">
           <p aria-live="polite">{selected.size} selected</p>

@@ -3,6 +3,7 @@ import { storedProfile, type SavedProfile, type SavedResume } from './profile-st
 
 export const emptyProfile = {
   firstName: '', lastName: '', email: '', phone: '', city: '', education: '',
+  state: '', preferredLocation: '', skills: '', availability: '', workAuthorization: '',
   graduationYear: '', experience: '', linkedIn: '', gitHub: '', portfolio: '', resumeLink: '', summary: '',
 };
 
@@ -98,7 +99,7 @@ export function useApplicationWorkspace(account?: { userId: string; email: strin
 
   return {
     ...value,
-    profile: profileState.key === profileKey ? profileState.data.profile : emptyProfile,
+    profile: profileState.key === profileKey ? { ...emptyProfile, ...profileState.data.profile } : emptyProfile,
     resume: profileState.key === profileKey ? profileState.data.resume : undefined,
     profileKey,
     profileReady: profileState.key === profileKey,
@@ -108,6 +109,7 @@ export function useApplicationWorkspace(account?: { userId: string; email: strin
       ...value,
       selected: value.selected.includes(id) ? value.selected.filter((selected) => selected !== id) : [...value.selected, id],
     }),
+    selectJobs: (ids: string[]) => update({ ...value, selected: [...new Set([...value.selected, ...ids])] }),
     clearSelection: () => update({ ...value, selected: [] }),
     removeUnavailable: (ids: string[]) => update({
       ...value, selected: value.selected.filter((id) => !ids.includes(id)),
@@ -124,6 +126,8 @@ export function profileText(profile: Profile) {
   const rows = [
     ['Name', [profile.firstName, profile.lastName].filter(Boolean).join(' ')],
     ['Email', profile.email], ['Phone', profile.phone], ['City', profile.city],
+    ['State', profile.state], ['Preferred work location', profile.preferredLocation],
+    ['Skills', profile.skills], ['Availability', profile.availability], ['Work authorization', profile.workAuthorization],
     ['Education', profile.education], ['Graduation year', profile.graduationYear],
     ['Experience', profile.experience], ['LinkedIn', profile.linkedIn], ['GitHub', profile.gitHub],
     ['Portfolio', profile.portfolio], ['Resume', profile.resumeLink], ['Introduction', profile.summary],

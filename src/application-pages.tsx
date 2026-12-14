@@ -12,13 +12,25 @@ const fields: { key: keyof Profile; label: string; type?: string; autoComplete?:
   { key: 'email', label: 'Email address', type: 'email', autoComplete: 'email', required: true },
   { key: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel' },
   { key: 'city', label: 'City', autoComplete: 'address-level2' },
+  { key: 'state', label: 'State or union territory', autoComplete: 'address-level1' },
   { key: 'education', label: 'Degree and institution' },
   { key: 'graduationYear', label: 'Graduation year' },
   { key: 'experience', label: 'Experience' },
+  { key: 'skills', label: 'Key skills' },
+  { key: 'preferredLocation', label: 'Preferred work location' },
+  { key: 'availability', label: 'Availability or notice period' },
+  { key: 'workAuthorization', label: 'Work authorization' },
   { key: 'linkedIn', label: 'LinkedIn', type: 'url' },
   { key: 'gitHub', label: 'GitHub', type: 'url' },
   { key: 'portfolio', label: 'Portfolio', type: 'url' },
   { key: 'resumeLink', label: 'Resume link', type: 'url' },
+];
+
+const profileSections = [
+  { title: 'Contact details', fields: fields.slice(0, 6) },
+  { title: 'Education and experience', fields: fields.slice(6, 10) },
+  { title: 'Work preferences', fields: fields.slice(10, 13) },
+  { title: 'Professional links', fields: fields.slice(13) },
 ];
 
 export function ProfilePage({ workspace, session }: { workspace: ApplicationWorkspace; session: Session }) {
@@ -183,8 +195,9 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
           {importing && <p role="status">Reading résumé…</p>}
           {importMessage && <p className={`workspace-feedback${importMessage.error ? ' form-error' : ''}`} role={importMessage.error ? 'alert' : 'status'}>{importMessage.text}</p>}
         </section>
-        <fieldset className="profile-fields" disabled={saving}>
-          {fields.map(({ key, label, type = 'text', autoComplete = 'off', required }) => (
+        {profileSections.map((section) => <fieldset className="profile-fields profile-section" disabled={busy} key={section.title}>
+          <legend>{section.title}</legend>
+          {section.fields.map(({ key, label, type = 'text', autoComplete = 'off', required }) => (
             <label className="profile-field" key={key}>
               <span>{label}{required && <span className="required-mark" aria-hidden="true"> *</span>}</span>
               <input
@@ -200,6 +213,9 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
               />
             </label>
           ))}
+        </fieldset>)}
+        <fieldset className="profile-fields profile-section" disabled={busy}>
+          <legend>About you</legend>
           <label className="profile-field profile-wide">
             <span>Short introduction</span>
             <textarea rows={4} maxLength={2000} value={draft.summary} onChange={(event) => change('summary', event.target.value)} />
@@ -237,6 +253,7 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
   const available = workspace.selected.flatMap((id) => byId.get(id) ?? []);
   const unavailable = workspace.selected.filter((id) => !byId.has(id));
   const pending = available.filter((job) => !workspace.opened.includes(job.id));
+  const batch = pending.slice(0, 5);
 
   async function copyProfile() {
     try {
@@ -248,8 +265,9 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
     }
   }
 
-  async function openJobs(batch: Job[]) {
+  async function openJobs(batch: Job[], copy = false) {
     if (!canApply || busy) return;
+    const clipboard = copy ? navigator.clipboard?.writeText(text).then(() => true, () => false) : undefined;
     const reserved = new Map<string, Window>();
     for (const job of batch) {
       const tab = reserveEmployerTab();
@@ -257,12 +275,16 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
       reserved.set(job.id, tab);
     }
     if (!reserved.size) {
-      setNotice('Your browser blocked the new tab. Allow pop-ups for FirstRole and try again.');
+      const copied = await clipboard;
+      if (copy && !copied) setManualCopy(true);
+      setNotice(`${copied ? 'Profile copied. ' : ''}Your browser blocked the new tab. Allow pop-ups for FirstRole and try again.`);
       return;
     }
     setBusy(true);
     setNotice('');
     try {
+      const copied = await clipboard;
+      if (copy && !copied) setManualCopy(true);
       const links = await fetchApplicationLinks([...reserved.keys()]);
       const opened: string[] = [];
       for (const [id, tab] of reserved) {
@@ -277,7 +299,7 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
       const outcome = `Opened ${opened.length} employer ${opened.length === 1 ? 'form' : 'forms'}.`;
       const fallback = reserved.size < batch.length ? 'Open the remaining forms one at a time.'
         : opened.length < reserved.size ? 'Some links are no longer available.' : 'Review and submit on the employer’s site.';
-      setNotice(outcome + ' ' + fallback);
+      setNotice([copied ? 'Profile copied.' : '', outcome, fallback].filter(Boolean).join(' '));
     } catch (error) {
       for (const tab of reserved.values()) tab.close();
       if (error instanceof ApplyLoginRequired) window.location.assign(applicationLogin());
@@ -305,11 +327,12 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
               : <a href="/profile" className="queue-link">Create profile</a>}
             {available.length > 0 && !canApply && session.status !== 'loading' &&
               <a href={applicationLogin()} className="primary-button">Log in to apply</a>}
-            {canApply && pending.length > 0 && <button type="button" className="primary-button" disabled={busy} onClick={() => void openJobs(pending)}>
-              {busy ? 'Opening forms…' : pending.length === 1 ? 'Open employer form' : `Open ${pending.length} employer forms`}
+            {canApply && pending.length > 0 && <button type="button" className="primary-button" disabled={busy} onClick={() => void openJobs(batch, Boolean(text))}>
+              {busy ? 'Opening forms…' : `${text ? 'Copy profile and open' : 'Open'} ${batch.length === 1 ? 'form' : `${batch.length} forms`}`}
             </button>}
           </div>
         </div>
+        {pending.length > 5 && <p className="workspace-feedback">{pending.length} forms to open. Open up to five at a time.</p>}
         {notice && <p className="workspace-feedback" role="status">{notice}</p>}
         {manualCopy && <label className="profile-field workspace-feedback">
           <span>Application details</span>
@@ -329,7 +352,7 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
                   <p>{job.company}{workspace.opened.includes(job.id) && ' · Form opened'}</p>
                 </div>
                 <div className="workspace-actions">
-                  <button type="button" className="text-button" onClick={() => workspace.toggleJob(job.id)}>Remove<span className="sr-only"> {job.title}</span></button>
+                  <button type="button" className="text-button" disabled={busy} onClick={() => workspace.toggleJob(job.id)}>Remove<span className="sr-only"> {job.title}</span></button>
                   {canApply && <button type="button" className="secondary-button" disabled={busy} onClick={() => void openJobs([job])}>
                     Open form <ArrowUpRight size={16} aria-hidden="true" /><span className="sr-only"> for {job.title}</span>
                   </button>}
