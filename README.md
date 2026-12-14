@@ -32,7 +32,7 @@ Submission through a supported ATS API requires employer authorization, applicat
 
 ## Refresh every day
 
-The **Refresh jobs daily** workflow is scheduled for 6:35 a.m. India time. It runs once a day after the workflow is on the default GitHub branch. The workflow restores the previous board cache, fetches listings, builds the website and uploads a three-day artifact of the public site assets. To test it after pushing, open **Actions → Refresh jobs daily → Run workflow** and confirm the run reports the source and public job counts.
+The **Refresh jobs daily** workflow runs every day at 6:47 a.m. India time on the default branch. At 7:17 a.m. a backup checks the public feed and refreshes it if a successful deployment is still missing for that morning. The workflow restores the previous board cache, fetches listings, builds the website and uploads a three-day artifact of the public site assets. To test it after pushing, open **Actions → Refresh jobs daily → Run workflow** and confirm the run reports the source and public job counts.
 
 For the published site to receive each refresh, connect a Cloudflare Pages project on the Free plan. Set the GitHub repository variable `CLOUDFLARE_PAGES_PROJECT` to its project name. Set repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` using a token with Cloudflare Pages deployment access. Set the Pages production branch to the GitHub default branch. If the Pages project already builds on Git pushes, disable those automatic deployments so this workflow controls the refresh. Add the optional Supabase build variables to GitHub if you are using live sign-in.
 
