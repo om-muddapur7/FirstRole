@@ -36,7 +36,7 @@ function initialTheme(): Theme {
 function Brand() {
   return (
     <a href="/" className="brand" aria-label="FirstRole home">
-      <span className="brand-mark" aria-hidden="true"><ArrowUpRight size={20} strokeWidth={2.7} /></span>
+      <img className="brand-mark" src="/firstrole-logo.png" width="35" height="35" alt="" />
       <span>FirstRole<span className="brand-period">.</span></span>
     </a>
   );
