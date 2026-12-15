@@ -6,35 +6,64 @@ import { applicationLogin, ApplyLoginRequired, fetchApplicationLinks, type Sessi
 import { jobPath, type Job } from './jobs';
 import { fillProfileBlanks, readResume, ResumeImportError, resumeFileTypes } from './profile-import';
 
-const fields: { key: keyof Profile; label: string; type?: string; autoComplete?: string; required?: boolean }[] = [
-  { key: 'firstName', label: 'First name', autoComplete: 'given-name', required: true },
-  { key: 'lastName', label: 'Last name', autoComplete: 'family-name', required: true },
-  { key: 'email', label: 'Email address', type: 'email', autoComplete: 'email', required: true },
-  { key: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel' },
-  { key: 'city', label: 'City', autoComplete: 'address-level2' },
-  { key: 'state', label: 'State or union territory', autoComplete: 'address-level1' },
-  { key: 'education', label: 'Degree and institution' },
-  { key: 'graduationYear', label: 'Graduation year' },
-  { key: 'experience', label: 'Experience' },
-  { key: 'skills', label: 'Key skills' },
-  { key: 'preferredLocation', label: 'Preferred work location' },
-  { key: 'availability', label: 'Availability or notice period' },
-  { key: 'workAuthorization', label: 'Work authorization' },
-  { key: 'linkedIn', label: 'LinkedIn', type: 'url' },
-  { key: 'gitHub', label: 'GitHub', type: 'url' },
-  { key: 'portfolio', label: 'Portfolio', type: 'url' },
-  { key: 'resumeLink', label: 'Resume link', type: 'url' },
-];
+type ProfileField = {
+  key: keyof Profile;
+  label: string;
+  type?: string;
+  autoComplete?: string;
+  required?: boolean;
+  options?: readonly string[];
+  placeholder?: string;
+};
 
-const profileSections = [
-  { title: 'Contact details', fields: fields.slice(0, 6) },
-  { title: 'Education and experience', fields: fields.slice(6, 10) },
-  { title: 'Work preferences', fields: fields.slice(10, 13) },
-  { title: 'Professional links', fields: fields.slice(13) },
+const profileSections: { title: string; fields: ProfileField[] }[] = [
+  { title: 'Contact details', fields: [
+    { key: 'firstName', label: 'First name', autoComplete: 'given-name', required: true },
+    { key: 'lastName', label: 'Last name', autoComplete: 'family-name', required: true },
+    { key: 'email', label: 'Email address', type: 'email', autoComplete: 'email', required: true },
+    { key: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel' },
+    { key: 'city', label: 'City', autoComplete: 'address-level2' },
+    { key: 'state', label: 'State or union territory', autoComplete: 'address-level1' },
+  ] },
+  { title: 'Education', fields: [
+    { key: 'degree', label: 'Degree', options: ['B.Tech', 'B.E.', 'B.Sc.', 'BCA', 'B.Com.', 'B.A.', 'BBA', 'M.Tech', 'M.E.', 'M.Sc.', 'MCA', 'MBA', 'M.A.', 'Diploma', 'Higher Secondary', 'PhD'], placeholder: 'Choose your degree' },
+    { key: 'institution', label: 'College or university' },
+    { key: 'major', label: 'Major subject', options: ['Computer Science', 'Information Technology', 'Software Engineering', 'Artificial Intelligence and Machine Learning', 'Data Science', 'Cybersecurity', 'Electronics and Communication', 'Electrical Engineering', 'Mechanical Engineering', 'Civil Engineering', 'Mathematics', 'Statistics', 'Design', 'Commerce', 'Business Administration'], placeholder: 'Choose your major' },
+    { key: 'graduationYear', label: 'Graduation year (actual or expected)', placeholder: 'YYYY' },
+    { key: 'education', label: 'Additional education details' },
+  ] },
+  { title: 'Experience', fields: [
+    { key: 'experienceCompany', label: 'Company or organization' },
+    { key: 'experienceRole', label: 'Role or internship title' },
+    { key: 'experienceStart', label: 'Start date', type: 'date' },
+    { key: 'experienceEnd', label: 'End date', type: 'date' },
+    { key: 'experienceDuration', label: 'Duration', placeholder: 'e.g. June to August 2025' },
+    { key: 'experience', label: 'Responsibilities or other experience' },
+    { key: 'skills', label: 'Key skills' },
+  ] },
+  { title: 'Certifications', fields: [
+    { key: 'certificateName', label: 'Certificate name' },
+    { key: 'certificateIssuer', label: 'Issuing organization' },
+    { key: 'certificateDate', label: 'Issue date', type: 'date' },
+    { key: 'certificateUrl', label: 'Credential link', type: 'url' },
+    { key: 'additionalCertificates', label: 'Other certifications', type: 'textarea', placeholder: 'One per line, with issuer and link if available' },
+  ] },
+  { title: 'Work preferences', fields: [
+    { key: 'preferredLocation', label: 'Preferred work location' },
+    { key: 'availability', label: 'Availability or notice period' },
+    { key: 'workAuthorization', label: 'Work authorization' },
+  ] },
+  { title: 'Professional links', fields: [
+    { key: 'linkedIn', label: 'LinkedIn', type: 'url' },
+    { key: 'gitHub', label: 'GitHub', type: 'url' },
+    { key: 'portfolio', label: 'Portfolio', type: 'url' },
+    { key: 'resumeLink', label: 'Resume link', type: 'url' },
+  ] },
 ];
 
 export function ProfilePage({ workspace, session }: { workspace: ApplicationWorkspace; session: Session }) {
   const [draft, setDraft] = useState(workspace.profile);
+  const [customFields, setCustomFields] = useState<Partial<Record<keyof Profile, boolean>>>({});
   const draftRef = useRef(workspace.profile);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -197,22 +226,43 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
         </section>
         {profileSections.map((section) => <fieldset className="profile-fields profile-section" disabled={busy} key={section.title}>
           <legend>{section.title}</legend>
-          {section.fields.map(({ key, label, type = 'text', autoComplete = 'off', required }) => (
-            <label className="profile-field" key={key}>
-              <span>{label}{required && <span className="required-mark" aria-hidden="true"> *</span>}</span>
-              <input
-                type={type}
-                autoComplete={autoComplete}
-                required={required}
-                inputMode={key === 'graduationYear' ? 'numeric' : undefined}
-                maxLength={type === 'url' ? 500 : key === 'graduationYear' ? 4 : 254}
-                pattern={type === 'url' ? 'https://.+' : key === 'graduationYear' ? '[0-9]{4}' : undefined}
-                title={type === 'url' ? 'Enter an HTTPS link' : undefined}
-                value={draft[key]}
-                onChange={(event) => change(key, event.target.value)}
-              />
-            </label>
-          ))}
+          {section.fields.map(({ key, label, type = 'text', autoComplete = 'off', required, options, placeholder }) => {
+            const value = draft[key];
+            const custom = Boolean(options && (customFields[key] || (value && !options.includes(value))));
+            const legacyMonth = type === 'date' && /^\d{4}-\d{2}$/.test(value);
+            return (
+              <div className={type === 'textarea' ? 'profile-field profile-wide' : 'profile-field'} key={key}>
+                <label htmlFor={`profile-${key}`}>{label}{required && <span className="required-mark" aria-hidden="true"> *</span>}</label>
+                {options && <select id={`profile-${key}`} value={custom ? 'other' : value} onChange={(event) => {
+                  const next = event.target.value;
+                  setCustomFields((current) => ({ ...current, [key]: next === 'other' }));
+                  change(key, next === 'other' ? '' : next);
+                }}>
+                  <option value="">{placeholder}</option>
+                  {options.map((option) => <option key={option}>{option}</option>)}
+                  <option value="other">Other (enter your own)</option>
+                </select>}
+                {type === 'textarea' && (
+                  <textarea id={`profile-${key}`} rows={3} maxLength={2000} placeholder={placeholder} value={value} onChange={(event) => change(key, event.target.value)} />
+                )}
+                {type !== 'textarea' && (!options || custom) && <input
+                  id={options ? undefined : `profile-${key}`}
+                  aria-label={options ? `Custom ${label.toLowerCase()}` : undefined}
+                  type={type}
+                  autoComplete={autoComplete}
+                  required={required}
+                  inputMode={key === 'graduationYear' ? 'numeric' : undefined}
+                  maxLength={type === 'url' ? 500 : key === 'graduationYear' ? 4 : 254}
+                  pattern={type === 'url' ? 'https://.+' : key === 'graduationYear' ? '[0-9]{4}' : undefined}
+                  title={type === 'url' ? 'Enter an HTTPS link' : undefined}
+                  placeholder={options ? `Enter your ${label.toLowerCase()}` : placeholder}
+                  value={legacyMonth ? '' : value}
+                  onChange={(event) => change(key, event.target.value)}
+                />}
+                {legacyMonth && <small>Saved month: {value}. Choose a day if you know it.</small>}
+              </div>
+            );
+          })}
         </fieldset>)}
         <fieldset className="profile-fields profile-section" disabled={busy}>
           <legend>About you</legend>

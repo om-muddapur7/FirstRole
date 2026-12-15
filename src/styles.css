@@ -297,7 +297,7 @@ button { cursor: pointer; }
 .workspace-panel { border-radius: 18px; padding: clamp(15px, 4vw, 24px); }
 .profile-fields { display: grid; gap: 13px; }
 .profile-field { display: grid; min-width: 0; gap: 6px; font-size: .9rem; font-weight: 650; }
-.profile-field input, .profile-field textarea {
+.profile-field input, .profile-field textarea, .profile-field select {
   min-height: 45px; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--glass); font-size: 1rem; font-weight: 400;
 }

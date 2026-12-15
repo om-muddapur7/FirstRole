@@ -4,6 +4,8 @@ import { storedProfile, type SavedProfile, type SavedResume } from './profile-st
 export const emptyProfile = {
   firstName: '', lastName: '', email: '', phone: '', city: '', education: '',
   state: '', preferredLocation: '', skills: '', availability: '', workAuthorization: '',
+  degree: '', institution: '', major: '', experienceCompany: '', experienceRole: '', experienceDuration: '', experienceStart: '', experienceEnd: '',
+  certificateName: '', certificateIssuer: '', certificateDate: '', certificateUrl: '', additionalCertificates: '',
   graduationYear: '', experience: '', linkedIn: '', gitHub: '', portfolio: '', resumeLink: '', summary: '',
 };
 
@@ -128,7 +130,13 @@ export function profileText(profile: Profile) {
     ['Email', profile.email], ['Phone', profile.phone], ['City', profile.city],
     ['State', profile.state], ['Preferred work location', profile.preferredLocation],
     ['Skills', profile.skills], ['Availability', profile.availability], ['Work authorization', profile.workAuthorization],
-    ['Education', profile.education], ['Graduation year', profile.graduationYear],
+    ['Degree', profile.degree], ['Institution', profile.institution], ['Major', profile.major],
+    ['Graduation year', profile.graduationYear], ['Additional education', profile.education],
+    ['Company', profile.experienceCompany], ['Role', profile.experienceRole], ['Duration', profile.experienceDuration],
+    ['Start date', profile.experienceStart], ['End date', profile.experienceEnd],
+    ['Certification', profile.certificateName], ['Issuer', profile.certificateIssuer],
+    ['Issue date', profile.certificateDate], ['Credential link', profile.certificateUrl],
+    ['Other certifications', profile.additionalCertificates],
     ['Experience', profile.experience], ['LinkedIn', profile.linkedIn], ['GitHub', profile.gitHub],
     ['Portfolio', profile.portfolio], ['Resume', profile.resumeLink], ['Introduction', profile.summary],
   ];

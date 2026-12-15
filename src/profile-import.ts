@@ -2,7 +2,7 @@ import type { Profile } from './application-workspace';
 
 const acceptedTypes = '.pdf,.docx,.txt';
 const maxBytes = 8 * 1024 * 1024;
-const sectionHeading = /^(?:education|academic background|experience|work experience|professional experience|summary|profile|about me|objective|skills|technical skills|projects|certifications|achievements|awards|interests|languages|contact|references)\s*:?$/i;
+const sectionHeading = /^(?:education|academic background|experience|work experience|professional experience|summary|profile|about me|objective|skills|technical skills|projects|certifications|certificates|credentials|achievements|awards|interests|languages|contact|references)\s*:?$/i;
 
 export { acceptedTypes as resumeFileTypes };
 export class ResumeImportError extends Error {}
@@ -11,7 +11,7 @@ export function fillProfileBlanks(current: Profile, suggestions: Partial<Profile
   const next = { ...current };
   for (const key of Object.keys(suggestions) as (keyof Profile)[]) {
     const value = suggestions[key]?.trim();
-    if (value && !current[key].trim()) next[key] = value;
+    if (value && !current[key]?.trim()) next[key] = value;
   }
   return next;
 }
@@ -30,9 +30,10 @@ function section(lines: string[], title: RegExp) {
 
 type ResumeLink = { url: string; label: string };
 const portfolioLabel = /\b(?:portfolio|(?:personal )?web\s?site|personal site|homepage|webpage)\b/i;
+const credentialLabel = /\b(?:credential|verification)\b/i;
 const resumeLabel = /\b(?:r[eé]sum[eé]|cv)\b/i;
 const urlText = /(?<![\w.@/-])(?:https?:\/\/[^\s<>()[\]{}|•]+|(?:[a-z0-9-]+\.)+(?:com|org|net|dev|app|tech|xyz|site|online|page|info|in|io|me|co|ai|uk|us|ca|au|de|fr)(?:\/[^\s<>()[\]{}|•]*)?(?![\w@.-]))/gi;
-const adjacentLinkLabel = /\b((?:personal )?(?:portfolio|web\s?site|homepage|webpage|site)|(?:download )?(?:r[eé]sum[eé]|cv))\s*[:–—-]?\s*$/i;
+const adjacentLinkLabel = /\b((?:personal )?(?:portfolio|web\s?site|homepage|webpage|site)|(?:download )?(?:r[eé]sum[eé]|cv)|(?:credential|verification)(?: (?:link|url))?)\s*[:–—-]?\s*$/i;
 
 function resumeLinks(lines: string[], embedded: ResumeLink[]) {
   const urls = new Map<string, ResumeLink>();
@@ -65,7 +66,7 @@ function profileLinks(links: ResumeLink[]): Partial<Profile> {
   const gitHub = candidates.filter(({ parsed }) => /(^|\.)github\.com$/.test(parsed.hostname) && /^\/[^/]+/.test(parsed.pathname))
     .sort((a, b) => a.parsed.pathname.split('/').filter(Boolean).length - b.parsed.pathname.split('/').filter(Boolean).length)[0];
   const resumeLink = candidates.find(({ label }) => resumeLabel.test(label));
-  const sites = candidates.filter(({ parsed, label }) => !resumeLabel.test(label)
+  const sites = candidates.filter(({ parsed, label }) => !resumeLabel.test(label) && !credentialLabel.test(label)
     && !/(^|\.)(?:linkedin\.com|github\.com|google\.com|dropbox\.com|onedrive\.live\.com|twitter\.com|x\.com|instagram\.com|leetcode\.com|hackerrank\.com)$/.test(parsed.hostname));
   const portfolio = sites.find(({ label }) => portfolioLabel.test(label))
     ?? sites.find(({ parsed }) => /\.(?:github\.io|vercel\.app|netlify\.app|pages\.dev|webflow\.io|framer\.website)$/.test(parsed.hostname))
@@ -76,6 +77,22 @@ function profileLinks(links: ResumeLink[]): Partial<Profile> {
     portfolio: portfolio?.url,
     resumeLink: resumeLink?.url,
   };
+}
+
+function resumeDate(value: string | undefined) {
+  if (!value) return undefined;
+  const match = value.match(/^((?:19|20)\d{2})-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?$/);
+  if (match) {
+    if (!match[3]) return value;
+    const date = new Date(value + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : undefined;
+  }
+  const monthYear = value.match(/^([a-z]+)\.?\s+((?:19|20)\d{2})$/i);
+  if (!monthYear) return undefined;
+  const months = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
+  if (!months.test(monthYear[1])) return undefined;
+  const month = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(monthYear[1].slice(0, 3).toLowerCase()) + 1;
+  return monthYear[2] + '-' + String(month).padStart(2, '0');
 }
 
 export function profileFromResume(text: string, embedded: ResumeLink[] = []) {
@@ -91,13 +108,19 @@ export function profileFromResume(text: string, embedded: ResumeLink[] = []) {
   const email = text.match(/[\w.!#$%&'*+/=?^{}|~-]+@[\w-]+(?:\.[\w-]+)+/i)?.[0];
   const labelledPhone = labelled(header, /^(?:phone|mobile|tel(?:ephone)?)\s*:\s*([+\d().\s-]+)$/i);
   const phone = labelledPhone ?? header.join('\n').match(/(?<![\w./-])(?:\+91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?![\w./-])/u)?.[0];
-  const education = section(lines, /^(?:education|academic background)\s*:?$/i).slice(0, 4);
+  const education = section(lines, /^(?:education|academic background)\s*:?$/i);
   const educationYears = new Set(education.join(' ').match(/\b(?:19|20)\d{2}\b/g) ?? []);
   const graduationYear = labelled(lines, /^(?:expected\s+)?graduation(?:\s+year)?\s*:?\s*(?:(?:[a-z]+)\s+)?((?:19|20)\d{2})\b/i)
     ?? (educationYears.size === 1 ? [...educationYears][0] : undefined);
   const summary = section(lines, /^(?:summary|profile|about me|objective)\s*:?$/i).join('\n');
   const experience = labelled(lines, /^(?:(?:work|professional|total)\s+)?experience\s*:\s*(.+)$/i)
     ?? section(lines, /^(?:(?:work|professional)\s+)?experience\s*:?$/i).slice(0, 3).join(' · ');
+
+  const work = section(lines, /^(?:(?:work|professional)\s+)?experience\s*:?$/i);
+  const certificates = section(lines, /^(?:certifications|certificates|credentials)\s*:?$/i);
+  const roleAtCompany = work.map((line) => line.match(/^(.+?)\s+at\s+(.+)$/i)).find(Boolean);
+  const degreeLine = education.map((line) => line.match(/^(B\.?\s?Tech|B\.?E\.?|B\.?Sc\.?|BCA|BBA|B\.?Com\.?|M\.?Tech|MCA|MBA|M\.?Sc\.?|Bachelor of [a-z ]+?|Master of [a-z ]+?|Diploma)(?:\s+in\s+([^,|]+)|(?=[,|]|$))/i)).find(Boolean);
+  const credentialUrl = links.find(({ label }) => credentialLabel.test(label))?.url;
 
   const fields: Partial<Profile> = {
     firstName: firstName.slice(0, 254),
@@ -106,7 +129,22 @@ export function profileFromResume(text: string, embedded: ResumeLink[] = []) {
     phone: phone?.slice(0, 254),
     city: labelled(header, /^(?:city|location|based in)\s*:\s*(.+)$/i)?.slice(0, 254),
     education: education.join(' · ').slice(0, 254),
+    degree: (labelled(education, /^degree\s*:\s*(.+)$/i) ?? degreeLine?.[1])?.slice(0, 254),
+    institution: (labelled(education, /^(?:institution|university|college|school)\s*:\s*(.+)$/i)
+      ?? education.flatMap((line) => line.split(/[,|]/)).map((part) => part.trim()).find((part) => /\b(?:university|college|institute)\b/i.test(part)))?.slice(0, 254),
+    major: (labelled(education, /^(?:major(?: subject)?|speciali[sz]ation|branch)\s*:\s*(.+)$/i) ?? degreeLine?.[2])?.slice(0, 254),
     graduationYear,
+    experienceCompany: (labelled(work, /^(?:company|employer|organi[sz]ation)\s*:\s*(.+)$/i) ?? roleAtCompany?.[2])?.slice(0, 254),
+    experienceRole: (labelled(work, /^(?:role|job title|position)\s*:\s*(.+)$/i) ?? roleAtCompany?.[1])?.slice(0, 254),
+    experienceStart: resumeDate(labelled(work, /^start(?: date)?\s*:\s*(.+)$/i)),
+    experienceEnd: resumeDate(labelled(work, /^end(?: date)?\s*:\s*(.+)$/i)),
+    experienceDuration: labelled(work, /^(?:duration|dates)\s*:\s*(.+)$/i)?.slice(0, 254),
+    certificateName: labelled(certificates, /^(?:name|certificate|certification)\s*:\s*(.+)$/i)?.slice(0, 254),
+    certificateIssuer: labelled(certificates, /^(?:issuer|issued by)\s*:\s*(.+)$/i)?.slice(0, 254),
+    certificateDate: resumeDate(labelled(certificates, /^(?:issued|issue date|date)\s*:\s*(.+)$/i)),
+    certificateUrl: credentialUrl,
+    additionalCertificates: certificates.join('\n').slice(0, 2000),
+    skills: section(lines, /^(?:technical )?skills\s*:?$/i).join(', ').slice(0, 254),
     experience: experience.slice(0, 254),
     ...profileLinks(links),
     summary: summary.slice(0, 2000),

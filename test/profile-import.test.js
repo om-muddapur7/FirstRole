@@ -55,3 +55,25 @@ test('autofill preserves existing values and fills blanks', () => {
   assert.deepEqual(fillProfileBlanks(draft, { firstName: 'New', email: 'other@example.test', city: ' Pune ' }),
     { firstName: 'Original', email: 'student@example.test', city: 'Pune', phone: '' });
 });
+
+test('imports structured education, work and credential details without guessing missing days', () => {
+  const { fields } = profileFromResume([
+    'Name: Nisha Shah', 'Education', 'BTech in Computer Science, Example College', 'Graduation year: 2026',
+    'Experience', 'Frontend Intern at Example Studio', 'Start date: 2025-06-01', 'End date: August 2025',
+    'Certifications', 'Certificate: Web Development', 'Issuer: Example Academy', 'Issue date: 2025-02-30',
+    'Credential link: https://example.org/verify/123', 'Skills', 'React, TypeScript',
+  ].join('\n'));
+  assert.equal(fields.degree, 'BTech');
+  assert.equal(fields.major, 'Computer Science');
+  assert.equal(fields.institution, 'Example College');
+  assert.equal(fields.experienceCompany, 'Example Studio');
+  assert.equal(fields.experienceRole, 'Frontend Intern');
+  assert.equal(fields.experienceStart, '2025-06-01');
+  assert.equal(fields.experienceEnd, '2025-08');
+  assert.equal(fields.certificateName, 'Web Development');
+  assert.equal(fields.certificateIssuer, 'Example Academy');
+  assert.equal(fields.certificateDate, undefined);
+  assert.equal(fields.certificateUrl, 'https://example.org/verify/123');
+  assert.equal(fields.portfolio, undefined);
+  assert.equal(fields.skills, 'React, TypeScript');
+});
