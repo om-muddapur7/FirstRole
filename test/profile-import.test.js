@@ -77,3 +77,29 @@ test('imports structured education, work and credential details without guessing
   assert.equal(fields.portfolio, undefined);
   assert.equal(fields.skills, 'React, TypeScript');
 });
+
+test('reads aligned degree and internship rows plus a combined certifications heading', () => {
+  const { fields, experiences, certificates } = profileFromResume([
+    'Education', 'Bachelor of Engineering in Information Technology   Aug 2021 – 2025',
+    'Example University – Pune, India   CGPA: 9 / 10', 'Higher Secondary   Example School (2021)',
+    'Experience', 'Example Studio   |   QA Intern – Remote   Sep 2024 – Feb 2025',
+    '• Wrote integration tests.', 'Publication & Certifications',
+    '• Publication: An example paper (2024)', '• Cloud Fundamentals (2025)', '• Testing Basics',
+  ].join('\n'));
+  assert.equal(fields.major, 'Information Technology');
+  assert.equal(fields.institution, 'Example University');
+  assert.equal(fields.graduationYear, '2025');
+  assert.equal(fields.experienceCompany, 'Example Studio');
+  assert.equal(fields.experienceRole, 'QA Intern');
+  assert.equal(fields.experienceStart, '2024-09');
+  assert.equal(fields.experienceEnd, '2025-02');
+  assert.equal(fields.certificateName, 'Cloud Fundamentals');
+  assert.equal(fields.certificateDate, undefined);
+  assert.equal(fields.additionalCertificates, 'Testing Basics');
+  assert.deepEqual(experiences.map(({ company, start, end, details }) => ({ company, start, end, details })), [{
+    company: 'Example Studio', start: '2024-09', end: '2025-02', details: '• Wrote integration tests.',
+  }]);
+  assert.deepEqual(certificates.map(({ name, date }) => ({ name, date })), [
+    { name: 'Cloud Fundamentals', date: '' }, { name: 'Testing Basics', date: '' },
+  ]);
+});

@@ -9,7 +9,28 @@ export const emptyProfile = {
   graduationYear: '', experience: '', linkedIn: '', gitHub: '', portfolio: '', resumeLink: '', summary: '',
 };
 
-export type Profile = typeof emptyProfile;
+export type ExperienceEntry = { company: string; role: string; start: string; end: string; duration: string; details: string };
+export type CertificateEntry = { name: string; issuer: string; date: string; url: string };
+export type ProfileFieldKey = keyof typeof emptyProfile;
+export type Profile = typeof emptyProfile & { experiences?: ExperienceEntry[]; certificates?: CertificateEntry[] };
+
+export const emptyExperience: ExperienceEntry = { company: '', role: '', start: '', end: '', duration: '', details: '' };
+export const emptyCertificate: CertificateEntry = { name: '', issuer: '', date: '', url: '' };
+
+export function profileExperiences(profile: Profile): ExperienceEntry[] {
+  if (profile.experiences) return profile.experiences;
+  const { experienceCompany: company, experienceRole: role, experienceStart: start,
+    experienceEnd: end, experienceDuration: duration, experience: details } = profile;
+  return [company, role, start, end, duration, details].some(Boolean) ? [{ company, role, start, end, duration, details }] : [];
+}
+
+export function profileCertificates(profile: Profile): CertificateEntry[] {
+  if (profile.certificates) return profile.certificates;
+  const { certificateName: name, certificateIssuer: issuer, certificateDate: date, certificateUrl: url } = profile;
+  const primary = [name, issuer, date, url].some(Boolean) ? [{ name, issuer, date, url }] : [];
+  const additional = profile.additionalCertificates.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return [...primary, ...additional.map((name) => ({ ...emptyCertificate, name }))];
+}
 type SavedWorkspace = { profile: Profile; selected: string[]; opened: string[] };
 const storageKey = 'firstrole-application-workspace-v1';
 
@@ -18,7 +39,7 @@ function readWorkspace(): SavedWorkspace {
     const value = JSON.parse(window.localStorage.getItem(storageKey) ?? 'null');
     if (value && typeof value === 'object') {
       const profile = { ...emptyProfile };
-      for (const key of Object.keys(profile) as (keyof Profile)[]) {
+      for (const key of Object.keys(profile) as ProfileFieldKey[]) {
         if (typeof value.profile?.[key] === 'string') profile[key] = value.profile[key];
       }
       const ids = (list: unknown) => Array.isArray(list) ? [...new Set(list.filter((id): id is string => typeof id === 'string'))] : [];
@@ -132,12 +153,14 @@ export function profileText(profile: Profile) {
     ['Skills', profile.skills], ['Availability', profile.availability], ['Work authorization', profile.workAuthorization],
     ['Degree', profile.degree], ['Institution', profile.institution], ['Major', profile.major],
     ['Graduation year', profile.graduationYear], ['Additional education', profile.education],
-    ['Company', profile.experienceCompany], ['Role', profile.experienceRole], ['Duration', profile.experienceDuration],
-    ['Start date', profile.experienceStart], ['End date', profile.experienceEnd],
-    ['Certification', profile.certificateName], ['Issuer', profile.certificateIssuer],
-    ['Issue date', profile.certificateDate], ['Credential link', profile.certificateUrl],
-    ['Other certifications', profile.additionalCertificates],
-    ['Experience', profile.experience], ['LinkedIn', profile.linkedIn], ['GitHub', profile.gitHub],
+    ...profileExperiences(profile).flatMap(({ company, role, start, end, duration, details }) => [
+      ['Company', company], ['Role', role], ['Start date', start], ['End date', end],
+      ['Duration', duration], ['Responsibilities', details],
+    ]),
+    ...profileCertificates(profile).flatMap(({ name, issuer, date, url }) => [
+      ['Certification', name], ['Issuer', issuer], ['Issue date', date], ['Credential link', url],
+    ]),
+    ['LinkedIn', profile.linkedIn], ['GitHub', profile.gitHub],
     ['Portfolio', profile.portfolio], ['Resume', profile.resumeLink], ['Introduction', profile.summary],
   ];
   return rows.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join('\n');

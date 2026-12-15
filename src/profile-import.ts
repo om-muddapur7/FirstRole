@@ -1,15 +1,15 @@
-import type { Profile } from './application-workspace';
+import type { CertificateEntry, ExperienceEntry, Profile, ProfileFieldKey } from './application-workspace';
 
 const acceptedTypes = '.pdf,.docx,.txt';
 const maxBytes = 8 * 1024 * 1024;
-const sectionHeading = /^(?:education|academic background|experience|work experience|professional experience|summary|profile|about me|objective|skills|technical skills|projects|certifications|certificates|credentials|achievements|awards|interests|languages|contact|references)\s*:?$/i;
+const sectionHeading = /^(?:education|academic background|experience|work experience|professional experience|summary|profile|about me|objective|skills|technical skills|projects|(?:(?:publications?|awards)\s*(?:&|and)\s*)?certifications|certificates|credentials|achievements|awards|interests|languages|contact|references)\s*:?$/i;
 
 export { acceptedTypes as resumeFileTypes };
 export class ResumeImportError extends Error {}
 
-export function fillProfileBlanks(current: Profile, suggestions: Partial<Profile>): Profile {
+export function fillProfileBlanks(current: Profile, suggestions: Partial<Pick<Profile, ProfileFieldKey>>): Profile {
   const next = { ...current };
-  for (const key of Object.keys(suggestions) as (keyof Profile)[]) {
+  for (const key of Object.keys(suggestions) as ProfileFieldKey[]) {
     const value = suggestions[key]?.trim();
     if (value && !current[key]?.trim()) next[key] = value;
   }
@@ -110,19 +110,47 @@ export function profileFromResume(text: string, embedded: ResumeLink[] = []) {
   const phone = labelledPhone ?? header.join('\n').match(/(?<![\w./-])(?:\+91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?![\w./-])/u)?.[0];
   const education = section(lines, /^(?:education|academic background)\s*:?$/i);
   const educationYears = new Set(education.join(' ').match(/\b(?:19|20)\d{2}\b/g) ?? []);
+  const degreeEntry = education.map((line) => {
+    const entry = line.replace(/^[•▪●]\s*/, '').replace(/\s+(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}\b.*$/, '').trim();
+    const match = entry.match(/^(B\.?\s?Tech|B\.?E\.?|B\.?Sc\.?|BCA|BBA|B\.?Com\.?|M\.?Tech|MCA|MBA|M\.?Sc\.?|Bachelor of [a-z ]+?|Master of [a-z ]+?|Diploma)(?:\s*(?:\bin\b\s*|[–—(]\s*)([^,|)]+)|(?=[,|]|$))/i);
+    return match ? { match, line } : undefined;
+  }).find(Boolean);
+  const degreeYears = degreeEntry?.line.match(/\b(?:19|20)\d{2}\b/g);
   const graduationYear = labelled(lines, /^(?:expected\s+)?graduation(?:\s+year)?\s*:?\s*(?:(?:[a-z]+)\s+)?((?:19|20)\d{2})\b/i)
+    ?? degreeYears?.at(-1)
     ?? (educationYears.size === 1 ? [...educationYears][0] : undefined);
   const summary = section(lines, /^(?:summary|profile|about me|objective)\s*:?$/i).join('\n');
   const experience = labelled(lines, /^(?:(?:work|professional|total)\s+)?experience\s*:\s*(.+)$/i)
     ?? section(lines, /^(?:(?:work|professional)\s+)?experience\s*:?$/i).slice(0, 3).join(' · ');
 
   const work = section(lines, /^(?:(?:work|professional)\s+)?experience\s*:?$/i);
-  const certificates = section(lines, /^(?:certifications|certificates|credentials)\s*:?$/i);
+  const certificates = section(lines, /^(?:(?:publications?|awards)\s*(?:&|and)\s*)?(?:certifications|certificates|credentials)\s*:?$/i);
+  const certificateBullets = certificates.filter((line) => /^[•▪●]\s*/.test(line))
+    .map((line) => line.replace(/^[•▪●]\s*/, ''))
+    .filter((line) => !/^publications?\s*:/i.test(line));
+  const primaryCertificate = certificateBullets[0]?.replace(/\s*\((?:19|20)\d{2}\)$/, '');
   const roleAtCompany = work.map((line) => line.match(/^(.+?)\s+at\s+(.+)$/i)).find(Boolean);
-  const degreeLine = education.map((line) => line.match(/^(B\.?\s?Tech|B\.?E\.?|B\.?Sc\.?|BCA|BBA|B\.?Com\.?|M\.?Tech|MCA|MBA|M\.?Sc\.?|Bachelor of [a-z ]+?|Master of [a-z ]+?|Diploma)(?:\s+in\s+([^,|]+)|(?=[,|]|$))/i)).find(Boolean);
+  const workRow = work.find((line) => !/^[•▪●]/.test(line) && line.includes('|'));
+  const [rowCompany, rowRole, rowDates] = workRow?.split(/\s*\|\s*|\s{2,}/).filter(Boolean) ?? [];
+  const [rowStart, rowEnd] = rowDates?.split(/\s+[–—-]\s+/) ?? [];
+  const degreeLine = degreeEntry?.match;
+  const institutionLine = education.flatMap((line) => line.split(/[,|]/))
+    .map((part) => part.trim().split(/\s+[–—]\s+|\s{2,}/)[0])
+    .find((part) => /\b(?:university|college|institute)\b/i.test(part));
   const credentialUrl = links.find(({ label }) => credentialLabel.test(label))?.url;
 
-  const fields: Partial<Profile> = {
+  const explicitSkills = section(lines, /^(?:technical )?skills\s*:?$/i).flatMap((line) =>
+    line.replace(/^[•▪●]\s*/, '').replace(/^(?:languages|programming languages|frontend|backend|databases?|core cs|frameworks|tools|platforms|cloud|devops)\s*(?::\s*|\s{2,})/i, '')
+      .split(/[,;]/).map((skill) => skill.trim()).filter(Boolean)
+  );
+  const knownSkills = text.match(/(?<![\w.])(?:TypeScript|JavaScript|Python|PostgreSQL|MongoDB|MySQL|Redis|React(?:\.js)?|Next\.js|Node\.js|Express\.js|Tailwind CSS|Docker|Kubernetes|Django|FastAPI|GitHub Actions|Playwright|Selenium|Power BI)(?![\w])/gi) ?? [];
+  const skills = new Map<string, string>();
+  for (const skill of [...explicitSkills, ...knownSkills]) {
+    const key = skill.toLowerCase().replace(/^react\.js$/, 'react');
+    if (!skills.has(key)) skills.set(key, skill);
+  }
+
+  const fields: Partial<Pick<Profile, ProfileFieldKey>> = {
     firstName: firstName.slice(0, 254),
     lastName: lastName.join(' ').slice(0, 254),
     email: email?.slice(0, 254),
@@ -131,25 +159,53 @@ export function profileFromResume(text: string, embedded: ResumeLink[] = []) {
     education: education.join(' · ').slice(0, 254),
     degree: (labelled(education, /^degree\s*:\s*(.+)$/i) ?? degreeLine?.[1])?.slice(0, 254),
     institution: (labelled(education, /^(?:institution|university|college|school)\s*:\s*(.+)$/i)
-      ?? education.flatMap((line) => line.split(/[,|]/)).map((part) => part.trim()).find((part) => /\b(?:university|college|institute)\b/i.test(part)))?.slice(0, 254),
+      ?? institutionLine)?.slice(0, 254),
     major: (labelled(education, /^(?:major(?: subject)?|speciali[sz]ation|branch)\s*:\s*(.+)$/i) ?? degreeLine?.[2])?.slice(0, 254),
     graduationYear,
-    experienceCompany: (labelled(work, /^(?:company|employer|organi[sz]ation)\s*:\s*(.+)$/i) ?? roleAtCompany?.[2])?.slice(0, 254),
-    experienceRole: (labelled(work, /^(?:role|job title|position)\s*:\s*(.+)$/i) ?? roleAtCompany?.[1])?.slice(0, 254),
-    experienceStart: resumeDate(labelled(work, /^start(?: date)?\s*:\s*(.+)$/i)),
-    experienceEnd: resumeDate(labelled(work, /^end(?: date)?\s*:\s*(.+)$/i)),
-    experienceDuration: labelled(work, /^(?:duration|dates)\s*:\s*(.+)$/i)?.slice(0, 254),
-    certificateName: labelled(certificates, /^(?:name|certificate|certification)\s*:\s*(.+)$/i)?.slice(0, 254),
+    experienceCompany: (labelled(work, /^(?:company|employer|organi[sz]ation)\s*:\s*(.+)$/i) ?? rowCompany ?? roleAtCompany?.[2])?.slice(0, 254),
+    experienceRole: (labelled(work, /^(?:role|job title|position)\s*:\s*(.+)$/i) ?? rowRole?.replace(/\s+[–—-]\s+(?:remote|hybrid|on.site)$/i, '') ?? roleAtCompany?.[1])?.slice(0, 254),
+    experienceStart: resumeDate(labelled(work, /^start(?: date)?\s*:\s*(.+)$/i) ?? rowStart),
+    experienceEnd: resumeDate(labelled(work, /^end(?: date)?\s*:\s*(.+)$/i) ?? rowEnd),
+    experienceDuration: (labelled(work, /^(?:duration|dates)\s*:\s*(.+)$/i) ?? rowDates)?.slice(0, 254),
+    certificateName: (labelled(certificates, /^(?:name|certificate|certification)\s*:\s*(.+)$/i) ?? primaryCertificate)?.slice(0, 254),
     certificateIssuer: labelled(certificates, /^(?:issuer|issued by)\s*:\s*(.+)$/i)?.slice(0, 254),
     certificateDate: resumeDate(labelled(certificates, /^(?:issued|issue date|date)\s*:\s*(.+)$/i)),
     certificateUrl: credentialUrl,
-    additionalCertificates: certificates.join('\n').slice(0, 2000),
-    skills: section(lines, /^(?:technical )?skills\s*:?$/i).join(', ').slice(0, 254),
+    additionalCertificates: (certificateBullets.length ? certificateBullets.slice(1) : certificates).join('\n').slice(0, 2000),
+    skills: [...skills.values()].join(', ').slice(0, 2000),
     experience: experience.slice(0, 254),
     ...profileLinks(links),
     summary: summary.slice(0, 2000),
   };
-  return { fields, links: links.map(({ url }) => url) };
+  const experiences: ExperienceEntry[] = [];
+  for (const [index, line] of work.entries()) {
+    if (/^[•▪●]/.test(line) || !line.includes('|')) continue;
+    const [company, rawRole, duration = ''] = line.split(/\s*\|\s*|\s{2,}/).filter(Boolean);
+    if (!company || !rawRole) continue;
+    const [start, end] = duration.split(/\s+[–—-]\s+/);
+    const next = work.findIndex((entry, position) => position > index && !/^[•▪●]/.test(entry) && entry.includes('|'));
+    experiences.push({
+      company, role: rawRole.replace(/\s+[–—-]\s+(?:remote|hybrid|on.site)$/i, ''),
+      start: resumeDate(start) ?? '', end: resumeDate(end) ?? '', duration,
+      details: work.slice(index + 1, next < 0 ? undefined : next).join('\n').slice(0, 2000),
+    });
+  }
+  if (!experiences.length && (fields.experienceCompany || fields.experienceRole || fields.experience)) {
+    experiences.push({ company: fields.experienceCompany ?? '', role: fields.experienceRole ?? '',
+      start: fields.experienceStart ?? '', end: fields.experienceEnd ?? '', duration: fields.experienceDuration ?? '',
+      details: fields.experience ?? '' });
+  }
+  const certificateEntries: CertificateEntry[] = certificateBullets.map((line) => {
+    const printed = line.replace(/\s*\((?:19|20)\d{2}\)$/, '');
+    const [name, issuer = ''] = printed.split(/\s+[–—]\s+/, 2);
+    return { name, issuer, date: '', url: '' };
+  });
+  if (certificateEntries.length === 1) certificateEntries[0].url = credentialUrl ?? '';
+  if (!certificateEntries.length && fields.certificateName) {
+    certificateEntries.push({ name: fields.certificateName, issuer: fields.certificateIssuer ?? '',
+      date: fields.certificateDate ?? '', url: fields.certificateUrl ?? '' });
+  }
+  return { fields, experiences, certificates: certificateEntries, links: links.map(({ url }) => url) };
 }
 
 export async function readResume(file: File) {

@@ -3,7 +3,8 @@
   <head>
     <script>
       try {
-        if (localStorage.getItem('firstrole-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+        const preference = localStorage.getItem('firstrole-theme');
+        if (preference === 'dark' || (!preference && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
       } catch {}
     </script>
     <meta charset="UTF-8" />

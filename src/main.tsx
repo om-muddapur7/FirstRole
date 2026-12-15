@@ -1,3 +1,4 @@
+import '@fontsource-variable/fraunces';
 import '@fontsource-variable/manrope';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown,
@@ -30,7 +31,7 @@ function initialTheme(): Theme {
   } catch {
     // The setting can still be changed for the current page.
   }
-  return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 function Brand() {
@@ -112,8 +113,9 @@ function SiteFooter() {
         <nav className="footer-nav" aria-label="Footer">
           <a href="/jobs">Browse jobs</a>
           <a href="/pricing">Pricing</a>
+          <a href="/applications">Application queue</a>
           <a href="/#about">About</a>
-          <a href="/#features">Features</a>
+          <a href="/#features">How it works</a>
           <a href="/profile">Profile</a>
         </nav>
       </div>
@@ -165,7 +167,7 @@ function JobCard({ job, query, selected, toggle }: { job: Job; query: string; se
           </div>
         </div>
         <div className="card-end">
-          <span className="card-arrow"><ArrowUpRight size={20} aria-hidden="true" /></span>
+          <span className="card-arrow">View &amp; apply <ArrowUpRight size={16} aria-hidden="true" /></span>
           <time dateTime={date} title={job.publishedAt ? 'Employer publication date' : 'First seen by FirstRole'}>{formatDate(date)}</time>
         </div>
       </a>
@@ -232,6 +234,16 @@ function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspac
           </div>
         </div>
 
+        {query && <div className="active-filters" aria-label="Active filters">
+          {(Object.keys(filters) as (keyof Filters)[]).map((key) => {
+            const value = filters[key];
+            if (!value) return null;
+            const label = key === 'date' ? `Last ${value} days` : value === 'local' && key === 'mode' ? 'On-site or hybrid' : value;
+            return <button key={key} className="profile-chip" aria-label={`Remove ${label}`} onClick={() => updateField(key, '')}>
+              {label}<X size={15} aria-hidden="true" />
+            </button>;
+          })}
+        </div>}
         <div className="list-heading">
           <p role="status">{jobs.length} {jobs.length === 1 ? 'role' : 'roles'}{query ? ` of ${feed.jobs.length}` : ''}</p>
           <div className="workspace-actions">
@@ -263,7 +275,7 @@ function Board({ feed, workspace }: { feed: Feed; workspace: ApplicationWorkspac
 }
 
 function Notice({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
-  return <div className="notice"><span className="notice-icon" aria-hidden="true">{icon}</span><p className="notice-title">{title}</p><div>{children}</div></div>;
+  return <div className="notice"><span className="notice-icon" aria-hidden="true">{icon}</span><h2 className="notice-title">{title}</h2><div>{children}</div></div>;
 }
 
 function ApplyButton({ job, session }: { job: Job; session: Session }) {
@@ -324,6 +336,7 @@ function JobDetail({ job, workspace, session }: { job: Job; workspace: Applicati
         </header>
         <div className="detail-grid">
           <aside className="detail-sidebar">
+            <p className="apply-note">Apply directly with the employer</p>
             <ApplyButton job={job} session={session} />
             <button type="button" className="secondary-button batch-toggle" aria-pressed={selected} onClick={() => workspace.toggleJob(job.id)}>
               {selected ? 'Remove from batch' : 'Add to application batch'}
@@ -342,7 +355,8 @@ function JobDetail({ job, workspace, session }: { job: Job; workspace: Applicati
             </section>}
             <section aria-labelledby="description-title">
               <h2 id="description-title">Job description</h2>
-              <div className="description">{job.description}</div>
+              <div className="description">{job.description.split(/^(about (?:us|the role)|(?:key )?responsibilities|requirements|qualifications|benefits|perks|what you.ll do|what we offer):?[ \t]*\r?$/gim)
+                .map((part, index) => index % 2 ? <h3 key={index}>{part}</h3> : part.trim())}</div>
             </section>
           </div>
         </div>
