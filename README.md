@@ -32,7 +32,13 @@ Back on the jobs page, select the checkboxes next to the roles you want and clic
 
 Submission through a supported ATS API requires employer authorization, application-question mapping and a server-side integration. [Greenhouse application submission](https://docs.greenhouse.io/job-board#submit-an-application) · [Lever Postings API](https://github.com/lever/postings-api)
 
-### Try the Greenhouse autofill pilot
+### One-click application pilot
+
+Reload the unpacked extension after updating it and refresh the FirstRole queue in desktop Chrome. Sign in and save your résumé, name and email on the profile page. Review the selected jobs before pressing **Submit applications**. This action sends the saved information to supported employers and attempts submission immediately. Keep the queue open while it runs.
+
+The extension opens supported Greenhouse, Lever and Ashby listings in separate tabs. Complete outstanding questions or unsupported dropdowns on the employer page. Check the employer tab for any unconfirmed results. The extension stores a hashed application identifier and attempt status locally to prevent automatic repeat submissions. Applications made outside this flow may already exist.
+
+### Manual Greenhouse autofill pilot
 
 1. Open `chrome://extensions` in desktop Chrome, turn on **Developer mode**, and choose **Load unpacked**. Select the `extension` directory in the FirstRole checkout.
 2. Start the updated FirstRole site, sign in, and save your profile. Select the jobs you want. In **Application queue → Greenhouse autofill pilot**, choose **Copy autofill profile**.

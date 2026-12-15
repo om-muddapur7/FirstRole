@@ -1,3 +1,4 @@
+import { SubmitQueue } from './submit-queue';
 import { ArrowLeft, ArrowUpRight, Copy } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AccountAvatar } from './account-avatar';
@@ -451,6 +452,7 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
         <p>Open the employer forms for your selected jobs. Use your saved details to complete and submit each form.</p>
       </header>
       <section className="glass-panel workspace-panel">
+        {canApply && available.length > 0 && <SubmitQueue jobs={available} workspace={workspace} />}
         {available.length > 0 && <ol className="queue-stages">
           <li>{available.length} shortlisted</li><li>{available.length - pending.length} forms opened</li>
         </ol>}

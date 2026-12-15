@@ -1,10 +1,38 @@
 {
   "manifest_version": 3,
   "name": "FirstRole Application Autofill",
-  "version": "0.1.0",
-  "description": "Fill common fields on Greenhouse applications using your FirstRole profile.",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "version": "0.2.0",
+  "description": "Apply from your FirstRole queue on supported Greenhouse, Lever and Ashby forms.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
   "action": {
     "default_popup": "popup.html"
-  }
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "host_permissions": [
+    "https://job-boards.greenhouse.io/*",
+    "https://boards.greenhouse.io/*",
+    "https://job-boards.eu.greenhouse.io/*",
+    "https://boards.eu.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.eu.lever.co/*",
+    "https://jobs.ashbyhq.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://firstrole-om-muddapur7.pages.dev/applications*",
+        "http://localhost/applications*"
+      ],
+      "js": [
+        "queue.js"
+      ]
+    }
+  ]
 }
