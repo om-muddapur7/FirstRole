@@ -32,6 +32,16 @@ Back on the jobs page, select the checkboxes next to the roles you want and clic
 
 Submission through a supported ATS API requires employer authorization, application-question mapping and a server-side integration. [Greenhouse application submission](https://docs.greenhouse.io/job-board#submit-an-application) · [Lever Postings API](https://github.com/lever/postings-api)
 
+### Try the Greenhouse autofill pilot
+
+1. Open `chrome://extensions` in desktop Chrome, turn on **Developer mode**, and choose **Load unpacked**. Select the `extension` directory in the FirstRole checkout.
+2. Start the updated FirstRole site, sign in, and save your profile. Select the jobs you want. In **Application queue → Greenhouse autofill pilot**, choose **Copy autofill profile**.
+3. Open the **FirstRole Application Autofill** extension from Chrome’s Extensions menu, paste the copied profile, and choose **Load profile**.
+4. Open a Greenhouse-hosted form from the queue. Click the extension and choose **Fill this application**. Review the filled fields, answer the employer’s questions, choose any missing dropdown values, and attach your résumé.
+5. When the form is ready, check the review box in the extension and click **Submit this application**. Check the employer page for confirmation before moving to the next job.
+
+The pilot fills blank contact fields and recognized education fields, including degree start and end years, branch, home location, school percentages, and CGPA where the labels match. It keeps the copied profile in Chrome’s extension storage for the browser session. Use **Clear profile** to remove it immediately.
+
 ## Refresh every day
 
 The **Refresh jobs daily** workflow runs every day at 6:47 a.m. India time on the default branch. At 7:17 a.m. a backup checks the public feed and refreshes it if a successful deployment is still missing for that morning. The workflow restores the previous board cache, fetches listings, builds the website and uploads a three-day artifact of the public site assets. To test it after pushing, open **Actions → Refresh jobs daily → Run workflow** and confirm the run reports the source and public job counts.

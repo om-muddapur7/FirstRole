@@ -150,6 +150,12 @@ export function profileFromResume(text: string, embedded: ResumeLink[] = []) {
     if (!skills.has(key)) skills.set(key, skill);
   }
 
+  const schoolPercentage = (level: RegExp) => {
+    const match = education.find((line) => level.test(line))?.match(/\b(\d{1,3}(?:\.\d+)?)\s*%/);
+    return match && Number(match[1]) <= 100 ? match[1] : undefined;
+  };
+  const cgpa = education.join(' ').match(/\bCGPA\s*:\s*(\d+(?:\.\d+)?)\s*\/\s*10\b/i)?.[1];
+
   const fields: Partial<Pick<Profile, ProfileFieldKey>> = {
     firstName: firstName.slice(0, 254),
     lastName: lastName.join(' ').slice(0, 254),
@@ -162,6 +168,10 @@ export function profileFromResume(text: string, embedded: ResumeLink[] = []) {
       ?? institutionLine)?.slice(0, 254),
     major: (labelled(education, /^(?:major(?: subject)?|speciali[sz]ation|branch)\s*:\s*(.+)$/i) ?? degreeLine?.[2])?.slice(0, 254),
     graduationYear,
+    educationStartYear: degreeYears && degreeYears.length > 1 ? degreeYears[0] : undefined,
+    tenthPercentage: schoolPercentage(/^(?:high school|class\s*10|10th|secondary school)\b/i),
+    twelfthPercentage: schoolPercentage(/^(?:higher secondary|class\s*12|12th|senior secondary)\b/i),
+    graduationCgpa: cgpa && Number(cgpa) <= 10 ? cgpa : undefined,
     experienceCompany: (labelled(work, /^(?:company|employer|organi[sz]ation)\s*:\s*(.+)$/i) ?? rowCompany ?? roleAtCompany?.[2])?.slice(0, 254),
     experienceRole: (labelled(work, /^(?:role|job title|position)\s*:\s*(.+)$/i) ?? rowRole?.replace(/\s+[–—-]\s+(?:remote|hybrid|on.site)$/i, '') ?? roleAtCompany?.[1])?.slice(0, 254),
     experienceStart: resumeDate(labelled(work, /^start(?: date)?\s*:\s*(.+)$/i) ?? rowStart),

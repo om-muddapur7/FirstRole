@@ -6,6 +6,7 @@ export const emptyProfile = {
   state: '', preferredLocation: '', skills: '', availability: '', workAuthorization: '',
   degree: '', institution: '', major: '', experienceCompany: '', experienceRole: '', experienceDuration: '', experienceStart: '', experienceEnd: '',
   certificateName: '', certificateIssuer: '', certificateDate: '', certificateUrl: '', additionalCertificates: '',
+  educationStartYear: '', tenthPercentage: '', twelfthPercentage: '', graduationCgpa: '',
   graduationYear: '', experience: '', linkedIn: '', gitHub: '', portfolio: '', resumeLink: '', summary: '',
 };
 
@@ -152,7 +153,9 @@ export function profileText(profile: Profile) {
     ['State', profile.state], ['Preferred work location', profile.preferredLocation],
     ['Skills', profile.skills], ['Availability', profile.availability], ['Work authorization', profile.workAuthorization],
     ['Degree', profile.degree], ['Institution', profile.institution], ['Major', profile.major],
-    ['Graduation year', profile.graduationYear], ['Additional education', profile.education],
+    ['Education start year', profile.educationStartYear], ['Graduation year', profile.graduationYear],
+    ['10th percentage', profile.tenthPercentage], ['12th percentage', profile.twelfthPercentage],
+    ['Graduation CGPA (out of 10)', profile.graduationCgpa], ['Additional education', profile.education],
     ...profileExperiences(profile).flatMap(({ company, role, start, end, duration, details }) => [
       ['Company', company], ['Role', role], ['Start date', start], ['End date', end],
       ['Duration', duration], ['Responsibilities', details],

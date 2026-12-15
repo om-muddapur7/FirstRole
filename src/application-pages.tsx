@@ -33,6 +33,10 @@ const profileSections: { title: string; fields: ProfileField[] }[] = [
     { key: 'degree', label: 'Degree', options: ['B.Tech', 'Bachelor of Engineering', 'B.E.', 'B.Sc.', 'BCA', 'B.Com.', 'B.A.', 'BBA', 'M.Tech', 'M.E.', 'M.Sc.', 'MCA', 'MBA', 'M.A.', 'Diploma', 'Higher Secondary', 'PhD'], placeholder: 'Choose your degree' },
     { key: 'institution', label: 'College or university' },
     { key: 'major', label: 'Major subject', options: ['Computer Science', 'Computer Science and Engineering', 'Information Technology', 'Software Engineering', 'Artificial Intelligence and Machine Learning', 'Data Science', 'Cybersecurity', 'Electronics and Communication', 'Electrical Engineering', 'Mechanical Engineering', 'Civil Engineering', 'Mathematics', 'Statistics', 'Design', 'Commerce', 'Business Administration'], placeholder: 'Choose your major' },
+    { key: 'educationStartYear', label: 'Degree start year', placeholder: 'YYYY' },
+    { key: 'tenthPercentage', label: '10th percentage', placeholder: '0 to 100' },
+    { key: 'twelfthPercentage', label: '12th percentage', placeholder: '0 to 100' },
+    { key: 'graduationCgpa', label: 'Graduation CGPA (out of 10)', placeholder: '0 to 10' },
     { key: 'graduationYear', label: 'Graduation year (actual or expected)', placeholder: 'YYYY' },
     { key: 'education', label: 'Additional education details' },
   ] },
@@ -106,7 +110,7 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
       const { fields, experiences, certificates, links } = await readResume(file);
       const current = draftRef.current;
       const next = fillProfileBlanks(current, fields);
-      const educationKeys = ['degree', 'major', 'institution', 'graduationYear', 'education'] as const;
+      const educationKeys = ['degree', 'major', 'institution', 'graduationYear', 'educationStartYear', 'tenthPercentage', 'twelfthPercentage', 'graduationCgpa', 'education'] as const;
       if (refreshDetails) {
         for (const key of educationKeys) {
           if (fields[key]) next[key] = fields[key];
@@ -260,6 +264,7 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
           <legend>{section.title}</legend>
           {section.fields.map(({ key, label, type = 'text', autoComplete = 'off', required, options, placeholder }) => {
             const value = draft[key];
+            const yearField = key === 'graduationYear' || key === 'educationStartYear';
             const custom = Boolean(options && (customFields[key] || (value && !options.includes(value))));
             const legacyMonth = type === 'date' && /^\d{4}-\d{2}$/.test(value);
             return (
@@ -283,9 +288,9 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
                   type={type}
                   autoComplete={autoComplete}
                   required={required}
-                  inputMode={key === 'graduationYear' ? 'numeric' : undefined}
-                  maxLength={type === 'url' ? 500 : key === 'graduationYear' ? 4 : 254}
-                  pattern={type === 'url' ? 'https://.+' : key === 'graduationYear' ? '[0-9]{4}' : undefined}
+                  inputMode={yearField ? 'numeric' : undefined}
+                  maxLength={type === 'url' ? 500 : yearField ? 4 : 254}
+                  pattern={type === 'url' ? 'https://.+' : yearField ? '[0-9]{4}' : undefined}
                   title={type === 'url' ? 'Enter an HTTPS link' : undefined}
                   placeholder={options ? `Enter your ${label.toLowerCase()}` : placeholder}
                   value={legacyMonth ? '' : value}
@@ -351,6 +356,7 @@ function reserveEmployerTab() {
 export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; workspace: ApplicationWorkspace; session: Session }) {
   const [notice, setNotice] = useState('');
   const [manualCopy, setManualCopy] = useState(false);
+  const [manualAutofillCopy, setManualAutofillCopy] = useState('');
   const [busy, setBusy] = useState(false);
   const canApply = session.status === 'signed-in';
   const text = profileText(workspace.profile);
@@ -359,6 +365,8 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
   const unavailable = workspace.selected.filter((id) => !byId.has(id));
   const pending = available.filter((job) => !workspace.opened.includes(job.id));
   const batch = pending.slice(0, 5);
+  const { firstName, lastName, email, phone, linkedIn, gitHub, portfolio } = workspace.profile;
+  const canCopyAutofill = canApply && Boolean(firstName.trim() && lastName.trim() && email.trim());
 
   async function copyProfile() {
     try {
@@ -367,6 +375,27 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
     } catch {
       setManualCopy(true);
       setNotice('Copy the details from the text box below.');
+    }
+  }
+
+  async function copyAutofillProfile() {
+    const payload = JSON.stringify({
+      format: 'firstrole-autofill-v1',
+      profile: {
+        firstName, lastName, email, phone, linkedIn, gitHub, portfolio,
+        city: [workspace.profile.city, workspace.profile.state].filter(Boolean).join(', '),
+        major: workspace.profile.major, educationStartYear: workspace.profile.educationStartYear,
+        graduationYear: workspace.profile.graduationYear, tenthPercentage: workspace.profile.tenthPercentage,
+        twelfthPercentage: workspace.profile.twelfthPercentage, graduationCgpa: workspace.profile.graduationCgpa,
+      },
+    });
+    try {
+      await navigator.clipboard.writeText(payload);
+      setManualAutofillCopy('');
+      setNotice('Autofill profile copied. Paste it into the FirstRole Chrome extension.');
+    } catch {
+      setManualAutofillCopy(payload);
+      setNotice('Copy the autofill profile from the text box below.');
     }
   }
 
@@ -442,6 +471,17 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
         </div>
         {pending.length > 5 && <p className="workspace-feedback">{pending.length} forms to open. Open up to five at a time.</p>}
         {notice && <p className="workspace-feedback" role="status">{notice}</p>}
+        {canApply && <details className="workspace-feedback">
+          <summary>Greenhouse autofill pilot</summary>
+          <p>Load your saved profile in the FirstRole Chrome extension, then open a Greenhouse form from the queue.</p>
+          {canCopyAutofill
+            ? <button type="button" className="secondary-button" onClick={copyAutofillProfile}>Copy autofill profile</button>
+            : <a href="/profile" className="login-link">Save your name and email in Profile</a>}
+          {manualAutofillCopy && canCopyAutofill && <label className="profile-field workspace-feedback">
+            <span>Autofill profile</span>
+            <textarea value={manualAutofillCopy} rows={3} readOnly onFocus={(event) => event.currentTarget.select()} />
+          </label>}
+        </details>}
         {manualCopy && <label className="profile-field workspace-feedback">
           <span>Application details</span>
           <textarea value={text} readOnly rows={5} onFocus={(event) => event.currentTarget.select()} />

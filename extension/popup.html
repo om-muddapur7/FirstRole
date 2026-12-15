@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FirstRole Autofill</title>
+    <link rel="stylesheet" href="popup.css">
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>FirstRole Autofill</h1>
+      <section id="import">
+        <label for="profile">Paste the profile copied from FirstRole’s application queue</label>
+        <textarea id="profile" rows="3" spellcheck="false" autocomplete="off"></textarea>
+        <button id="save" type="button">Load profile</button>
+      </section>
+      <section id="application" hidden>
+        <p>Fill the Greenhouse form in this tab. Review the answers, complete any remaining questions, and attach your résumé before submitting.</p>
+        <button id="fill" type="button">Fill this application</button>
+        <label class="submission"><input id="reviewed" type="checkbox"> I reviewed this form and want to send it to the employer.</label>
+        <button id="submit" type="button" disabled>Submit this application</button>
+        <button id="clear" type="button" class="secondary">Clear profile</button>
+      </section>
+      <div id="status" role="status" aria-live="polite"></div>
+    </main>
+  </body>
+</html>
