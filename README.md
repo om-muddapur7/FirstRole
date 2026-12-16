@@ -49,7 +49,7 @@ npm run fetch:jobs
 npm run dev
 ```
 
-Open the URL printed by Vite, typically `http://localhost:5173`. To check the build and run the offline test suite:
+Open the URL printed by Vite, typically `http://localhost:5173/`. To check the build and run the offline test suite:
 
 ```powershell
 npm test
