@@ -25,7 +25,7 @@ function employerScope(job: Job) {
 
 function fieldFor(job: Job, question: Question): AnswerField {
   const profileKey = sharedFields.get(question.profileField ?? '');
-  const scope = /\b(?:this|the) (?:job|role|position|internship)\b/i.test(question.label)
+  const scope = question.type === 'checkbox' || /\b(?:this|the) (?:job|role|position|internship)\b/i.test(question.label)
     ? job.id : employerScope(job);
   const answerKey = profileKey ? undefined : JSON.stringify([scope, question.key]);
   return { id: profileKey ?? answerKey!, profileKey, answerKey, question, employers: [job.company] };
@@ -249,7 +249,8 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
           return <div className="profile-field" key={id}>
             <label htmlFor={inputId}>{question.label}</label>
             <small>{employers.join(', ')}</small>
-            {question.choices ? <select id={inputId} name={id} defaultValue={question.choices.includes(value) ? value : ''}>
+            {question.type === 'checkbox' ? <input id={inputId} name={id} type="checkbox" value="Confirm" />
+              : question.choices ? <select id={inputId} name={id} defaultValue={question.choices.includes(value) ? value : ''}>
               <option value="">Choose an answer</option>
               {question.choices.map((choice) => <option key={choice}>{choice}</option>)}
             </select> : question.type === 'textarea' || question.label.length > 55
@@ -264,7 +265,7 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
     </form>}
     {batchJobs.some((job) => batch.results[job.id]?.manualQuestions?.length) && (
       <div className="glass-panel workspace-panel application-answers">
-        <h2>Complete on the employer’s form</h2>
+        <h2>Employer requirements FirstRole could not complete</h2>
         <ul>
           {batchJobs.flatMap((job) => (batch.results[job.id]?.manualQuestions ?? []).map((label) =>
             <li key={JSON.stringify([job.id, label])}>{job.company} · {label}</li>,
@@ -274,7 +275,7 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
     )}
     {!running && values.some(({ status, needsEmployerForm }) =>
       needsEmployerForm || /review|check employer|incomplete|attachment/i.test(status)) && (
-      <p className="workspace-feedback">Some jobs still need attention in the employer tabs. Check those tabs before submitting again.</p>
+      <p className="workspace-feedback">Some employers require steps FirstRole cannot complete. Their applications are still pending.</p>
     )}
   </section>;
 }
