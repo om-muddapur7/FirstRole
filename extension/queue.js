@@ -14,8 +14,12 @@ if (window === window.top && location.pathname === '/applications' &&
     report({ ready: true });
     for (const job of jobs) {
       try {
-        const result = await chrome.runtime.sendMessage({ job, profile, resume });
-        report({ id: job.id, status: result?.status || 'Check employer tab' });
+        const result = await chrome.runtime.sendMessage({ job, profile, resume, answers: job.answers });
+        report({
+          id: job.id, status: result?.status || 'Check employer tab',
+          questions: result?.questions, needsEmployerForm: result?.needsEmployerForm,
+          manualQuestions: result?.manualQuestions,
+        });
       } catch {
         report({ id: job.id, status: 'Check employer tab' });
       }

@@ -14,7 +14,7 @@ function applicationUrl(value) {
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function apply({ job, profile, resume }) {
+async function apply({ job, profile, resume, answers }) {
   const url = applicationUrl(job.url);
   if (!url) return 'Open manually · unsupported form';
   const identity = profile.email.trim().toLowerCase() + ':' + url.origin + url.pathname.replace(/\/$/, '');
@@ -23,26 +23,31 @@ async function apply({ job, profile, resume }) {
   return navigator.locks.request(key, async () => {
     const previous = (await chrome.storage.local.get(key))[key];
     if (previous) return previous;
-    const tab = await chrome.tabs.create({ url: url.href, active: false });
+    const pausedKey = 'paused:' + key;
+    const pausedId = (await chrome.storage.session.get(pausedKey))[pausedKey];
+    const pausedTab = pausedId ? await chrome.tabs.get(pausedId).catch(() => null) : null;
+    const tab = pausedTab?.url === url.href ? pausedTab : await chrome.tabs.create({ url: url.href, active: false });
+    await chrome.storage.session.set({ [pausedKey]: tab.id });
     for (let attempt = 0; attempt < 40; attempt++) {
       await wait(500);
       const current = await chrome.tabs.get(tab.id);
       if (current.status !== 'complete') continue;
       if (current.url !== url.href) return 'Review redirected page';
       const [{ result }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, resume],
+        target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, resume, false, answers],
       });
       if (!result) continue;
       if (result !== 'ready') return result;
       const pending = 'Submission unverified · check employer tab';
       await chrome.storage.local.set({ [key]: pending });
       const [{ result: sent }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, null, true],
+        target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, null, true, answers],
       });
       if (sent !== 'clicked') {
         await chrome.storage.local.remove(key);
         return sent || 'Review employer form';
       }
+      await chrome.storage.session.remove(pausedKey);
       for (let check = 0; check < 12; check++) {
         await wait(1000);
         const [{ result: confirmed }] = await chrome.scripting.executeScript({
@@ -65,6 +70,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !sender.url) return;
   const origin = new URL(sender.url);
   if (origin.pathname !== '/applications' || !['https://firstrole-om-muddapur7.pages.dev', 'http://localhost:5173', 'http://localhost:5174'].includes(origin.origin)) return;
-  apply(message).then((status) => respond({ status }), () => respond({ status: 'Check employer tab' }));
+  apply(message).then(
+    (result) => respond(typeof result === 'string' ? { status: result } : result),
+    () => respond({ status: 'Check employer tab' }),
+  );
   return true;
 });
