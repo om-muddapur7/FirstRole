@@ -486,3 +486,12 @@ input[type="checkbox"] { accent-color: var(--green); }
   .plan:nth-child(3) { animation-delay: 100ms; }
 }
 @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+.application-progress .profile-progress { margin-top: 0; }
+.application-progress .queue-row { flex-wrap: wrap; gap: 8px 16px; }
+.application-answers { margin-top: 24px; }
+.application-answers h2 { font: 400 var(--subhead)/1.2 var(--display); }
+.application-answers > p { margin-top: 8px; color: var(--muted); }
+.application-answers fieldset { display: grid; gap: 16px; margin-top: 16px; }
+.application-answers small { color: var(--muted); }
+.application-answers .primary-button { justify-self: start; }

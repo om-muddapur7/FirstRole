@@ -13,7 +13,12 @@ export const emptyProfile = {
 export type ExperienceEntry = { company: string; role: string; start: string; end: string; duration: string; details: string };
 export type CertificateEntry = { name: string; issuer: string; date: string; url: string };
 export type ProfileFieldKey = keyof typeof emptyProfile;
-export type Profile = typeof emptyProfile & { experiences?: ExperienceEntry[]; certificates?: CertificateEntry[] };
+export type ApplicationAnswer = { employer: string; question: string; value: string };
+export type Profile = typeof emptyProfile & {
+  experiences?: ExperienceEntry[];
+  certificates?: CertificateEntry[];
+  applicationAnswers?: Record<string, ApplicationAnswer>;
+};
 
 export const emptyExperience: ExperienceEntry = { company: '', role: '', start: '', end: '', duration: '', details: '' };
 export const emptyCertificate: CertificateEntry = { name: '', issuer: '', date: '', url: '' };
@@ -83,10 +88,12 @@ export function useApplicationWorkspace(account?: { userId: string; email: strin
     return () => { active = false; };
   }, [profileKey, accountEmail]);
 
-  async function saveProfile(profile: Profile | undefined, resume?: SavedResume | null) {
+  async function saveProfile(profile: Profile | ((previous: Profile) => Profile) | undefined, resume?: SavedResume | null) {
     try {
       const data = await storedProfile(profileKey, (previous) => ({
-        profile: profile ?? previous?.profile ?? emptyProfile,
+        profile: typeof profile === 'function'
+          ? profile({ ...emptyProfile, ...previous?.profile })
+          : profile ?? previous?.profile ?? emptyProfile,
         resume: resume === undefined ? previous?.resume : resume ?? undefined,
       }));
       if (data) setProfileState((current) => current.key === profileKey ? { key: profileKey, data } : current);

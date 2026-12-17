@@ -1,24 +1,114 @@
-import { useState } from 'react';
-import { fetchApplicationLinks } from './auth';
-import type { ApplicationWorkspace } from './application-workspace';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ApplyLoginRequired, applicationLogin, fetchApplicationLinks } from './auth';
+import type { ApplicationWorkspace, Profile, ProfileFieldKey } from './application-workspace';
 import type { Job } from './jobs';
 
-export function SubmitQueue({ jobs, workspace }: { jobs: Job[]; workspace: ApplicationWorkspace }) {
-  const [results, setResults] = useState<Record<string, string>>({});
+type Question = {
+  key: string; label: string; type: string; choices?: string[]; maxLength?: number; profileField?: string;
+};
+type Result = { status: string; questions?: Question[]; needsEmployerForm?: boolean; manualQuestions?: string[] };
+type Batch = { ids: string[]; results: Record<string, Result> };
+type AnswerField = {
+  id: string; question: Question; employers: string[]; profileKey?: ProfileFieldKey; answerKey?: string;
+};
+
+const sharedFields = new Map<string, ProfileFieldKey>([
+  ['phone', 'phone'], ['degree', 'degree'], ['institution', 'institution'], ['major', 'major'],
+  ['educationStartYear', 'educationStartYear'], ['graduationYear', 'graduationYear'],
+  ['tenthPercentage', 'tenthPercentage'], ['twelfthPercentage', 'twelfthPercentage'],
+  ['graduationCgpa', 'graduationCgpa'], ['linkedIn', 'linkedIn'], ['gitHub', 'gitHub'], ['portfolio', 'portfolio'],
+]);
+
+function employerScope(job: Job) {
+  return job.id.split(':').slice(0, -1).join(':');
+}
+
+function fieldFor(job: Job, question: Question): AnswerField {
+  const profileKey = sharedFields.get(question.profileField ?? '');
+  const scope = /\b(?:this|the) (?:job|role|position|internship)\b/i.test(question.label)
+    ? job.id : employerScope(job);
+  const answerKey = profileKey ? undefined : JSON.stringify([scope, question.key]);
+  return { id: profileKey ?? answerKey!, profileKey, answerKey, question, employers: [job.company] };
+}
+
+function readBatch(key: string): Batch {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? 'null') ?? { ids: [], results: {} };
+  } catch {
+    return { ids: [], results: {} };
+  }
+}
+
+export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
+  jobs: Job[]; workspace: ApplicationWorkspace; progress: boolean; onProgress: (open: boolean) => void;
+}) {
+  const cacheKey = 'firstrole-application-progress:' + workspace.profileKey;
+  const [batch, setBatch] = useState(() => readBatch(cacheKey));
   const [message, setMessage] = useState('');
   const [running, setRunning] = useState(false);
-  const { firstName, lastName, email, phone, degree, institution, city, state, major, educationStartYear,
-    graduationYear, tenthPercentage, twelfthPercentage, graduationCgpa, linkedIn, gitHub, portfolio } = workspace.profile;
+  const [saving, setSaving] = useState(false);
+  const unsubscribe = useRef<(() => void) | undefined>(undefined);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const profile: Profile = workspace.profile;
+  const eligible = profile.firstName && profile.lastName && profile.email && workspace.resume;
 
-  async function start() {
-    if (running) return;
+  useEffect(() => {
+    if (progress) heading.current?.focus();
+  }, [progress]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem(cacheKey, JSON.stringify(batch)); } catch { /* Progress is still available on this page. */ }
+  }, [batch, cacheKey]);
+
+  useEffect(() => () => unsubscribe.current?.(), []);
+
+  const batchJobs = batch.ids.flatMap((id) => jobs.find((job) => job.id === id) ?? []);
+  const values = Object.values(batch.results);
+  const submitted = values.filter(({ status }) => status === 'Submitted').length;
+  const processed = values.filter(({ status }) => status !== 'Waiting').length;
+  const fields = new Map<string, AnswerField>();
+  for (const job of batchJobs) {
+    for (const question of batch.results[job.id]?.questions ?? []) {
+      const field = fieldFor(job, question);
+      const existing = fields.get(field.id);
+      if (existing) {
+        existing.employers = [...new Set([...existing.employers, job.company])];
+      } else {
+        fields.set(field.id, field);
+      }
+    }
+  }
+
+  async function start(targetJobs: Job[], savedProfile: Profile, newBatch: boolean) {
     setRunning(true);
+    onProgress(true);
     setMessage('Preparing applications…');
     const request = crypto.randomUUID();
+    const ids = targetJobs.map((job) => job.id);
+    setBatch((current) => ({
+      ids: newBatch ? ids : current.ids,
+      results: { ...(newBatch ? {} : current.results), ...Object.fromEntries(ids.map((id) => [id, { status: 'Waiting' }])) },
+    }));
     try {
-      const links = await fetchApplicationLinks(jobs.map((job) => job.id));
-      const targets = jobs.filter((job) => links[job.id]).map(({ id }) => ({ id, url: links[id] }));
-      if (!targets.length) throw new Error();
+      const links = await fetchApplicationLinks(ids);
+      const targets = targetJobs.flatMap((job) => {
+        const url = links[job.id];
+        if (!url) return [];
+        const answers: Record<string, string> = {};
+        for (const [key, answer] of Object.entries(savedProfile.applicationAnswers ?? {})) {
+          const [scope, question] = JSON.parse(key) as [string, string];
+          if (scope === employerScope(job) || scope === job.id) answers[question] = answer.value;
+        }
+        return [{ id: job.id, url, answers }];
+      });
+      setBatch((current) => ({ ...current, results: {
+        ...current.results, ...Object.fromEntries(ids.filter((id) => !links[id]).map((id) => [id, { status: 'Listing unavailable' }])),
+      } }));
+      if (!targets.length) {
+        setMessage('The selected application links are unavailable.');
+        setRunning(false);
+        return;
+      }
       const file = workspace.resume;
       const data = file && await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -26,44 +116,165 @@ export function SubmitQueue({ jobs, workspace }: { jobs: Job[]; workspace: Appli
         reader.onerror = reject;
         reader.readAsDataURL(file.file);
       });
-      const profile = { firstName, lastName, fullName: firstName + ' ' + lastName, email, phone, degree, institution,
-        city: [city, state].filter(Boolean).join(', '), major, educationStartYear, graduationYear, tenthPercentage,
-        twelfthPercentage, graduationCgpa, linkedIn, gitHub, portfolio };
-      const timeout = window.setTimeout(() => finish('Reload the FirstRole extension and refresh this page.'), 4000);
+      const { firstName, lastName, email, phone, degree, institution, city, state, major, educationStartYear,
+        graduationYear, tenthPercentage, twelfthPercentage, graduationCgpa, linkedIn, gitHub, portfolio } = savedProfile;
+      function interrupt(text: string) {
+        setBatch((current) => ({ ...current, results: Object.fromEntries(Object.entries(current.results).map(([id, result]) =>
+          [id, ids.includes(id) && result.status === 'Waiting' ? { status: 'Check employer tab' } : result],
+        )) }));
+        finish(text);
+      }
+      let timeout = window.setTimeout(() => interrupt('Reload the FirstRole extension, then refresh this page.'), 4000);
+      const clean = () => { clearTimeout(timeout); window.removeEventListener('message', receive); };
+      unsubscribe.current = clean;
       function finish(text: string) {
-        clearTimeout(timeout);
-        window.removeEventListener('message', receive);
+        clean();
+        unsubscribe.current = undefined;
         setMessage(text);
         setRunning(false);
       }
       function receive(event: MessageEvent) {
         const result = event.data;
         if (event.source !== window || event.origin !== location.origin || result?.request !== request || result.type !== 'firstrole-result') return;
+        clearTimeout(timeout);
+        timeout = window.setTimeout(() => interrupt('The extension stopped responding. Check the employer tabs.'), 60000);
         if (result.ready) {
-          clearTimeout(timeout);
           setMessage('Processing applications. Keep this page open.');
-        } else if (result.done) finish('Queue processed. Review any outstanding items in the employer tabs.');
-        else if (typeof result.status === 'string') setResults((current) => ({ ...current, [result.id]: result.status }));
+        } else if (result.done) {
+          finish('Batch finished.');
+        } else if (ids.includes(result.id) && typeof result.status === 'string') {
+          const { status, questions, needsEmployerForm, manualQuestions } = result;
+          setBatch((current) => ({ ...current, results: {
+            ...current.results, [result.id]: { status, questions, needsEmployerForm, manualQuestions },
+          } }));
+        }
       }
       window.addEventListener('message', receive);
-      setResults(Object.fromEntries(jobs.map(({ id }) => [id, links[id] ? 'Waiting' : 'Listing unavailable'])));
-      window.postMessage({ type: 'firstrole-start', request, jobs: targets, profile,
-        resume: file && { name: file.name, type: file.file.type, data } }, location.origin);
-    } catch {
+      window.postMessage({
+        type: 'firstrole-start', request, jobs: targets,
+        profile: { firstName, lastName, fullName: firstName + ' ' + lastName, email, phone, degree, institution,
+          city: [city, state].filter(Boolean).join(', '), major, educationStartYear, graduationYear, tenthPercentage,
+          twelfthPercentage, graduationCgpa, linkedIn, gitHub, portfolio },
+        resume: file && { name: file.name, type: file.file.type, data },
+      }, location.origin);
+    } catch (failure) {
+      if (failure instanceof ApplyLoginRequired) {
+        window.location.assign(applicationLogin());
+        return;
+      }
+      setBatch((current) => ({ ...current, results: Object.fromEntries(Object.entries(current.results).map(([id, result]) =>
+        [id, ids.includes(id) && result.status === 'Waiting' ? { status: 'Could not start' } : result],
+      )) }));
       setRunning(false);
       setMessage('Could not prepare your applications. Check your sign-in and saved résumé.');
     }
   }
 
-  return <section className="profile-section">
+  async function saveAnswers(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || running) return;
+    const data = new FormData(event.currentTarget);
+    const provided = [...fields.values()].flatMap((field) => {
+      const value = String(data.get(field.id) ?? '').trim();
+      return value ? [{ field, value }] : [];
+    });
+    if (!provided.length) {
+      setMessage('Enter at least one answer to save.');
+      return;
+    }
+    setSaving(true);
+    let updated: Profile = profile;
+    const ok = await workspace.saveProfile((previous) => {
+      updated = { ...previous, applicationAnswers: { ...previous.applicationAnswers } };
+      for (const { field, value } of provided) {
+        if (field.profileKey) updated[field.profileKey] = value;
+        else if (field.answerKey) updated.applicationAnswers![field.answerKey] = {
+          employer: field.employers[0], question: field.question.label, value,
+        };
+      }
+      return updated;
+    });
+    setSaving(false);
+    if (!ok) {
+      setMessage('Your answers could not be saved. Try again before continuing.');
+      return;
+    }
+    const supplied = new Set(provided.map(({ field }) => field.id));
+    const ready = batchJobs.filter((job) => {
+      const questions = batch.results[job.id]?.questions ?? [];
+      return questions.length && questions.every((question) => supplied.has(fieldFor(job, question).id));
+    });
+    if (ready.length) await start(ready, updated, false);
+    else setMessage('Answers saved. Complete the remaining questions to continue.');
+  }
+
+  if (!progress) return <section className="profile-section">
     <h2>One-click applications</h2>
-    <p>Send your saved profile and résumé to the selected employers through the FirstRole Chrome extension. Greenhouse, Lever and Ashby forms with missing answers pause for you.</p>
-    {firstName && lastName && email && workspace.resume
-      ? <button type="button" className="primary-button" id="submit-firstrole-queue" disabled={running} onClick={start}>
-          {running ? 'Processing…' : `Submit applications for ${jobs.length} selected jobs`}
+    <p>Send your saved profile and résumé through the FirstRole Chrome extension on supported Greenhouse, Lever and Ashby forms.</p>
+    {eligible ? <button type="button" className="primary-button" id="submit-firstrole-queue" disabled={running} onClick={() => void start(jobs, profile, true)}>
+      {running ? 'Processing…' : `Submit applications for ${jobs.length} selected jobs`}
+    </button> : <a className="login-link" href="/profile">Save your name, email and résumé first</a>}
+    {batch.ids.length > 0 && <button type="button" className="secondary-button" onClick={() => onProgress(true)}>View application progress</button>}
+  </section>;
+
+  return <section className="application-progress" aria-labelledby="progress-title">
+    <button type="button" className="back-link" onClick={() => onProgress(false)}>← Back to application queue</button>
+    <header className="workspace-intro">
+      <h1 id="progress-title" ref={heading} tabIndex={-1}>Application progress</h1>
+      <p role="status">{message || (batch.ids.length ? 'Review the latest batch below.' : 'Start an application batch from the queue.')}</p>
+    </header>
+    {batch.ids.length > 0 && <div className="profile-summary">
+      <label className="profile-progress"> {submitted} of {batch.ids.length} submitted
+        <progress value={submitted} max={batch.ids.length} />
+      </label>
+      <p>{processed} of {batch.ids.length} processed</p>
+      <ul className="queue-list">
+        {batch.ids.map((id) => {
+          const job = batchJobs.find((entry) => entry.id === id);
+          const result = batch.results[id];
+          return <li className="queue-row" key={id}>
+            <span>{job ? `${job.company} · ${job.title}` : 'Listing no longer available'}</span>
+            <strong>{!running && result?.status === 'Waiting' ? 'Check employer tab' : result?.status ?? 'Waiting'}</strong>
+          </li>;
+        })}
+      </ul>
+    </div>}
+    {fields.size > 0 && <form className="glass-panel workspace-panel application-answers" onSubmit={saveAnswers}>
+      <h2>Extra information required</h2>
+      <p>Phone and other profile details can be reused across employers. Employer questions are saved for the same employer and question.</p>
+      <fieldset disabled={running || saving}>
+        {[...fields.values()].map(({ id, question, employers, profileKey, answerKey }, index) => {
+          const inputId = `application-answer-${index}`;
+          const value = profileKey ? profile[profileKey] : profile.applicationAnswers?.[answerKey!]?.value ?? '';
+          return <div className="profile-field" key={id}>
+            <label htmlFor={inputId}>{question.label}</label>
+            <small>{employers.join(', ')}</small>
+            {question.choices ? <select id={inputId} name={id} defaultValue={question.choices.includes(value) ? value : ''}>
+              <option value="">Choose an answer</option>
+              {question.choices.map((choice) => <option key={choice}>{choice}</option>)}
+            </select> : question.type === 'textarea' || question.label.length > 55
+              ? <textarea id={inputId} name={id} rows={3} defaultValue={value} maxLength={question.maxLength ?? 4000} />
+              : <input id={inputId} name={id} type={question.type} defaultValue={value} step={question.type === 'number' ? 'any' : undefined} maxLength={question.maxLength ?? 4000} />}
+          </div>;
+        })}
+        <button id="submit-firstrole-queue" className="primary-button" type="submit" disabled={!eligible}>
+          {saving ? 'Saving…' : 'Save answers and retry ready jobs'}
         </button>
-      : <a className="login-link" href="/profile">Save your name, email and résumé first</a>}
-    <p role="status">{message}</p>
-    <ul>{jobs.map((job) => results[job.id] && <li key={job.id}>{job.company} · {job.title} — {results[job.id]}</li>)}</ul>
+      </fieldset>
+    </form>}
+    {batchJobs.some((job) => batch.results[job.id]?.manualQuestions?.length) && (
+      <div className="glass-panel workspace-panel application-answers">
+        <h2>Complete on the employer’s form</h2>
+        <ul>
+          {batchJobs.flatMap((job) => (batch.results[job.id]?.manualQuestions ?? []).map((label) =>
+            <li key={JSON.stringify([job.id, label])}>{job.company} · {label}</li>,
+          ))}
+        </ul>
+      </div>
+    )}
+    {!running && values.some(({ status, needsEmployerForm }) =>
+      needsEmployerForm || /review|check employer|incomplete|attachment/i.test(status)) && (
+      <p className="workspace-feedback">Some jobs still need attention in the employer tabs. Check those tabs before submitting again.</p>
+    )}
   </section>;
 }

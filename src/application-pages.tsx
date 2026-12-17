@@ -332,6 +332,28 @@ export function ProfilePage({ workspace, session }: { workspace: ApplicationWork
             <textarea rows={4} maxLength={2000} value={draft.summary} onChange={(event) => change('summary', event.target.value)} />
           </label>
         </fieldset>
+        {Object.keys(draft.applicationAnswers ?? {}).length > 0 && (
+          <fieldset className="profile-section" disabled={busy}>
+            <legend>Saved application answers</legend>
+            <p>Answers are reused when the same employer asks the same question. Role-specific answers stay with the original listing.</p>
+            {Object.entries(draft.applicationAnswers ?? {}).map(([key, answer]) => (
+              <div className="profile-record" key={key}>
+                <label className="profile-field">
+                  <span>{answer.employer} · {answer.question}</span>
+                  <textarea rows={3} maxLength={4000} value={answer.value} onChange={(event) => updateDraft({
+                    ...draftRef.current,
+                    applicationAnswers: { ...draftRef.current.applicationAnswers, [key]: { ...answer, value: event.target.value } },
+                  })} />
+                </label>
+                <button type="button" className="text-button destructive" onClick={() => {
+                  const applicationAnswers = { ...draftRef.current.applicationAnswers };
+                  delete applicationAnswers[key];
+                  updateDraft({ ...draftRef.current, applicationAnswers });
+                }}>Remove answer</button>
+              </div>
+            ))}
+          </fieldset>
+        )}
         <div className="workspace-actions">
           <button type="submit" className="primary-button" disabled={busy}>Save profile</button>
           {saved && <button type="button" className="text-button destructive" disabled={busy} onClick={clear}>Delete profile</button>}
@@ -355,11 +377,25 @@ function reserveEmployerTab() {
 }
 
 export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; workspace: ApplicationWorkspace; session: Session }) {
+  const [progress, setProgress] = useState(() => new URLSearchParams(location.search).get('view') === 'progress');
+  useEffect(() => {
+    const sync = () => setProgress(new URLSearchParams(location.search).get('view') === 'progress');
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+
+  function showProgress(open: boolean) {
+    const url = open ? '/applications?view=progress' : '/applications';
+    if (location.pathname + location.search !== url) history.pushState(null, '', url);
+    setProgress(open);
+  }
+
   const [notice, setNotice] = useState('');
   const [manualCopy, setManualCopy] = useState(false);
   const [manualAutofillCopy, setManualAutofillCopy] = useState('');
   const [busy, setBusy] = useState(false);
   const canApply = session.status === 'signed-in';
+  const showStatus = progress && canApply;
   const text = profileText(workspace.profile);
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const available = workspace.selected.flatMap((id) => byId.get(id) ?? []);
@@ -446,13 +482,16 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
 
   return (
     <main id="main" className="shell workspace-page">
+      <div hidden={showStatus}>
       <a className="back-link" href="/jobs"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
       <header className="workspace-intro">
         <h1>Application queue</h1>
         <p>Open the employer forms for your selected jobs. Use your saved details to complete and submit each form.</p>
       </header>
-      <section className="glass-panel workspace-panel">
-        {canApply && available.length > 0 && <SubmitQueue jobs={available} workspace={workspace} />}
+      </div>
+      <section className={showStatus ? '' : 'glass-panel workspace-panel'}>
+        {canApply && (available.length > 0 || showStatus) && <SubmitQueue key={workspace.profileKey} jobs={available} workspace={workspace} progress={showStatus} onProgress={showProgress} />}
+        <div hidden={showStatus}>
         {available.length > 0 && <ol className="queue-stages">
           <li>{available.length} shortlisted</li><li>{available.length - pending.length} forms opened</li>
         </ol>}
@@ -511,6 +550,7 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
             ))}
           </ul>
         ) : <p className="queue-empty">Select jobs from the board to start a batch.</p>}
+        </div>
       </section>
     </main>
   );
