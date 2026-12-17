@@ -66,8 +66,9 @@ For Google and LinkedIn, configure the provider in Supabase and register the cal
 
 1. In desktop Chrome, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select the `extension/` folder.
 2. Sign in to FirstRole, save your name, email and résumé, then queue the jobs you want to apply for.
-3. Review the selected jobs and click **Submit applications** from the queue. This attempts real submissions. Keep the queue open and follow up on any items that need review.
-4. For manual Greenhouse autofill, use **Copy autofill profile** in the queue, load it in the extension popup, and open the employer form.
+3. Review the selected jobs and click **Submit applications** from the queue. This attempts real submissions and opens the progress page. Keep that page open while the extension works.
+4. Enter missing answers on the progress page and click **Save answers and retry ready jobs**. Shared details such as your phone number update your profile. Employer-specific answers can be edited or removed under **Profile → Saved application answers**. Check the employer tabs for forms that still need manual review.
+5. For manual Greenhouse autofill, use **Copy autofill profile** in the queue, load it in the extension popup, and open the employer form.
 
 ## ☁️ Deployment
 
