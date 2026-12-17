@@ -4,7 +4,7 @@ import type { ApplicationWorkspace, Profile, ProfileFieldKey } from './applicati
 import type { Job } from './jobs';
 
 type Question = {
-  key: string; label: string; type: string; choices?: string[]; maxLength?: number; profileField?: string;
+  key: string; label: string; type: string; choices?: string[]; maxLength?: number; profileField?: string; jobOnly?: boolean;
 };
 type Result = { status: string; questions?: Question[]; needsEmployerForm?: boolean; manualQuestions?: string[] };
 type Batch = { ids: string[]; results: Record<string, Result> };
@@ -25,7 +25,7 @@ function employerScope(job: Job) {
 
 function fieldFor(job: Job, question: Question): AnswerField {
   const profileKey = sharedFields.get(question.profileField ?? '');
-  const scope = question.type === 'checkbox' || /\b(?:this|the) (?:job|role|position|internship)\b/i.test(question.label)
+  const scope = question.jobOnly || question.type === 'checkbox' || /\b(?:this|the) (?:job|role|position|internship)\b/i.test(question.label)
     ? job.id : employerScope(job);
   const answerKey = profileKey ? undefined : JSON.stringify([scope, question.key]);
   return { id: profileKey ?? answerKey!, profileKey, answerKey, question, employers: [job.company] };
