@@ -59,6 +59,12 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   if (forms.length !== 1) return null;
 
   const form = forms[0];
+  const ashbyResumeLabel = ashbyPanel?.querySelector('label[for="_systemfield_resume"]');
+  const ashbyResumeField = ashbyResumeLabel?.closest('.ashby-application-form-field-entry');
+  const ashbyUpload = ashbyResumeField?.querySelector('.ashby-application-form-input-file');
+  const ashbyAttached = () => Boolean(resume?.name && ashbyResumeField &&
+    !ashbyResumeField.querySelector('.ashby-application-form-input-file-dropzone, [aria-busy=true], [role=progressbar]') &&
+    ashbyResumeField.innerText.includes(resume.name));
   const elements = form instanceof HTMLFormElement
     ? [...form.elements] : [...form.querySelectorAll('input, textarea, select, button')];
   const button = elements.filter((item) => item.type === 'submit' &&
@@ -120,12 +126,20 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     }
     const files = [...form.querySelectorAll('input[type=file]')].filter((input) =>
       /resume|résumé|cv/i.test([input.name, input.id, input.getAttribute('aria-label'), ...[...input.labels].map((l) => l.textContent)].join(' ')));
-    if (resume && files.length === 1 && !files[0].files.length && !files[0].disabled) {
+    if (resume && files.length === 1 && !files[0].disabled &&
+        (ashbyResumeField ? !ashbyAttached() : !files[0].files.length)) {
       const bytes = Uint8Array.from(atob(resume.data), (char) => char.charCodeAt(0));
       const transfer = new DataTransfer();
       transfer.items.add(new File([bytes], resume.name, { type: resume.type }));
-      files[0].files = transfer.files;
-      files[0].dispatchEvent(new Event('change', { bubbles: true }));
+      if (ashbyUpload?.contains(files[0])) {
+        ashbyUpload.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+        for (let attempt = 0; attempt < 40 && !ashbyAttached(); attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+      } else if (!ashbyResumeField) {
+        files[0].files = transfer.files;
+        files[0].dispatchEvent(new Event('change', { bubbles: true }));
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, 1200));
     return 'ready';
@@ -141,17 +155,20 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     const answered = radios.length ? radios.some((radio) => radio.checked) : input.type === 'checkbox' ? input.checked : input.value;
     const invalid = (required && !answered)
       || !input.validity.valid || input.getAttribute('aria-invalid') === 'true';
-    if (!invalid) continue;
+    if (!invalid || input.type === 'file' && ashbyResumeField?.contains(input)) continue;
     if (question && controls.filter((other) => other.question?.key === question.key).length === 1) questions.push(question);
     else manualQuestions.add(label?.trim() || 'Required employer field');
   }
-  if (form.querySelector('input[type=file]') && ![...form.querySelectorAll('input[type=file]')].some((input) => input.files.length)) {
+  const ordinaryFiles = [...form.querySelectorAll('input[type=file]')];
+  if (!ashbyResumeField && ordinaryFiles.length && !ordinaryFiles.some((input) => input.files.length)) {
     manualQuestions.add('Attach your résumé');
   }
   if (questions.length || manualQuestions.size) return {
     status: questions.length ? 'Answers required' : 'Complete employer form', questions,
     needsEmployerForm: manualQuestions.size > 0, manualQuestions: [...manualQuestions],
+    resumeRetry: Boolean(ashbyResumeField && !ashbyAttached()),
   };
+  if (ashbyResumeField && !ashbyAttached()) return { status: 'Résumé upload not confirmed', resumeRetry: true };
   if (button.length !== 1 || (form instanceof HTMLFormElement && new URL(form.action).origin !== location.origin)
       || (button[0].hasAttribute('formaction') && new URL(button[0].formAction).origin !== location.origin)) {
     return 'Employer submission needs review';

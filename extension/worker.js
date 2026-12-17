@@ -41,7 +41,7 @@ async function apply({ job, profile, resume, answers }) {
       const pending = 'Submission unverified · check employer tab';
       await chrome.storage.local.set({ [key]: pending });
       const [{ result: sent }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, null, true, answers],
+        target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, resume && { name: resume.name }, true, answers],
       });
       if (sent !== 'clicked') {
         await chrome.storage.local.remove(key);
