@@ -25,15 +25,22 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
       .filter(Boolean).map(normalize);
     return Object.keys(fields).find((key) => fields[key].some((alias) => names.includes(alias)));
   }
-  function questionFor(input) {
-    const label = (input.labels?.[0]?.textContent || input.getAttribute('aria-label') || '')
+  const referencedLabel = (input) => (input.getAttribute('aria-labelledby') || '').split(/\s+/)
+    .map((id) => id && document.getElementById(id)?.textContent).filter(Boolean).join(' ');
+  const labelOf = (input) => input.labels?.[0]?.textContent || input.getAttribute('aria-label') || referencedLabel(input);
+  function questionFor(input, radios = []) {
+    const group = input.closest('[role=radiogroup], fieldset');
+    const label = ((radios.length ? (group && labelOf(group)) || group?.querySelector('legend')?.textContent : labelOf(input)) || '')
       .trim().replace(/\s*[*✱]\s*$/, '').trim();
-    if (!label || input.getAttribute('role') === 'combobox' ||
-        !['text', 'email', 'tel', 'number', 'textarea', 'url', 'select-one'].includes(input.type)) return;
-    const choices = input.type === 'select-one'
+    if (!label || !['text', 'email', 'tel', 'number', 'textarea', 'url', 'select-one', 'radio', 'checkbox', 'date'].includes(input.type)) return;
+    if (input.type === 'radio' && radios.length < 2) return;
+    const choices = input.type === 'radio' ? radios.map((radio) => labelOf(radio).trim())
+      : input.type === 'checkbox' ? ['Confirm']
+      : input.type === 'select-one'
       ? [...input.options].filter((option) => option.value && !option.disabled).map((option) => option.textContent.trim())
       : undefined;
-    if (choices && (!choices.length || choices.length > 100 || new Set(choices).size !== choices.length)) return;
+    if (choices && (!choices.length || choices.some((choice) => !choice) || choices.length > 100 ||
+        new Set(choices.map(normalize)).size !== choices.length)) return;
     return {
       key: JSON.stringify([input.type, normalize(label), choices?.map(normalize).sort() ?? []]),
       label, type: input.type, choices, maxLength: input.maxLength > 0 ? input.maxLength : undefined,
@@ -48,21 +55,55 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   if (forms.length !== 1) return null;
 
   const form = forms[0];
-  const button = [...form.querySelectorAll('button, input[type=submit]')].filter((item) =>
+  const button = [...form.elements].filter((item) => item.type === 'submit' &&
     item.getClientRects().length && /^submit (?:my )?application$/.test(normalize(item.textContent || item.value || '')));
-  if (button.length !== 1 || new URL(form.action).origin !== location.origin) return 'Review employer form';
-  const inputs = [...form.querySelectorAll('input, textarea, select')].filter((item) =>
+  const inputs = [...form.elements].filter((item) => item.matches('input, textarea, select') &&
     !item.matches(':disabled') && !item.readOnly && item.getClientRects().length);
+  const radioGroup = (input) => input.type === 'radio' && input.name
+    ? inputs.filter((other) => other.type === 'radio' && other.name === input.name) : [];
+  const controls = inputs.filter((input) => !radioGroup(input).length || radioGroup(input)[0] === input)
+    .map((input) => ({ input, radios: radioGroup(input), question: questionFor(input, radioGroup(input)) }));
+  async function chooseCombobox(input, candidate) {
+    input.focus();
+    input.click();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, candidate);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const list = document.getElementById(input.getAttribute('aria-controls') || '');
+      const options = [...(list?.querySelectorAll('[role=option]:not([aria-disabled=true])') ?? [])]
+        .filter((option) => normalize(option.textContent) === normalize(candidate));
+      if (options.length === 1) {
+        options[0].click();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 125));
+    }
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.blur();
+  }
   if (!submit) {
-    for (const input of inputs) {
+    for (const { input, radios, question } of controls) {
       const key = fieldName(input);
-      const question = questionFor(input);
       const saved = question && Object.hasOwn(answers, question.key) ? answers[question.key] : '';
       const candidate = saved || (key && profile[key]);
-      if (!candidate || (input.value && input.validity.valid) || input.getAttribute('role') === 'combobox') continue;
-      if (saved ? inputs.filter((other) => questionFor(other)?.key === question.key).length !== 1
+      if (!candidate || input.type === 'radio' && radios.some((radio) => radio.checked) || input.type === 'checkbox' && input.checked) continue;
+      if (saved ? controls.filter((other) => other.question?.key === question.key).length !== 1
         : inputs.filter((other) => fieldName(other) === key).length !== 1) continue;
-      if (!['text', 'email', 'tel', 'number', 'textarea', 'url', 'select-one'].includes(input.type)) continue;
+      if (input.type === 'radio') {
+        radios.find((radio) => normalize(labelOf(radio)) === normalize(candidate))?.click();
+        continue;
+      }
+      if (input.type === 'checkbox') {
+        if (saved === 'Confirm') input.click();
+        continue;
+      }
+      if (input.value && input.validity.valid && input.getAttribute('aria-invalid') !== 'true') continue;
+      if (!question && !['text', 'email', 'tel', 'number', 'textarea', 'url', 'select-one'].includes(input.type)) continue;
+      if (input.getAttribute('role') === 'combobox') {
+        await chooseCombobox(input, candidate);
+        continue;
+      }
       const value = input.type === 'select-one'
         ? [...input.options].find((option) => normalize(option.textContent) === normalize(candidate))?.value
         : candidate;
@@ -85,17 +126,17 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   }
   const questions = [];
   const manualQuestions = new Set();
-  for (const input of inputs) {
+  for (const { input, radios, question } of controls) {
     const key = fieldName(input);
     if (['email', 'firstName', 'lastName', 'fullName'].includes(key) &&
         normalize(input.value) !== normalize(profile[key])) return 'Review identity fields';
-    const label = input.labels?.[0]?.textContent || input.getAttribute('aria-label') || input.name;
-    const required = input.required || input.getAttribute('aria-required') === 'true' || /[*✱]\s*$/.test(label ?? '');
-    const invalid = (required && (!input.value || (input.type === 'checkbox' && !input.checked)))
+    const label = labelOf(input) || input.name;
+    const required = input.required || radios.some((radio) => radio.required) || input.getAttribute('aria-required') === 'true' || /[*✱]\s*$/.test(label ?? '');
+    const answered = radios.length ? radios.some((radio) => radio.checked) : input.type === 'checkbox' ? input.checked : input.value;
+    const invalid = (required && !answered)
       || !input.validity.valid || input.getAttribute('aria-invalid') === 'true';
     if (!invalid) continue;
-    const question = questionFor(input);
-    if (question && inputs.filter((other) => questionFor(other)?.key === question.key).length === 1) questions.push(question);
+    if (question && controls.filter((other) => other.question?.key === question.key).length === 1) questions.push(question);
     else manualQuestions.add(label?.trim() || 'Required employer field');
   }
   if (form.querySelector('input[type=file]') && ![...form.querySelectorAll('input[type=file]')].some((input) => input.files.length)) {
@@ -105,6 +146,10 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     status: questions.length ? 'Answers required' : 'Complete employer form', questions,
     needsEmployerForm: manualQuestions.size > 0, manualQuestions: [...manualQuestions],
   };
+  if (button.length !== 1 || new URL(form.action).origin !== location.origin
+      || (button[0].hasAttribute('formaction') && new URL(button[0].formAction).origin !== location.origin)) {
+    return 'Employer submission needs review';
+  }
   if (button[0].disabled || form.querySelector('[aria-invalid=true]')) return 'Review incomplete form';
   if (!form.checkValidity() || form.querySelector('[role=combobox][aria-expanded=true]')) return 'Complete required fields';
   if (!inputs.some((input) => fieldName(input) === 'email' && input.value)) return 'Review email';
