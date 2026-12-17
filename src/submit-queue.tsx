@@ -6,7 +6,7 @@ import type { Job } from './jobs';
 type Question = {
   key: string; label: string; type: string; choices?: string[]; maxLength?: number; profileField?: string; jobOnly?: boolean;
 };
-type Result = { status: string; questions?: Question[]; needsEmployerForm?: boolean; manualQuestions?: string[] };
+type Result = { status: string; questions?: Question[]; needsEmployerForm?: boolean; manualQuestions?: string[]; resumeRetry?: boolean };
 type Batch = { ids: string[]; results: Record<string, Result> };
 type AnswerField = {
   id: string; question: Question; employers: string[]; profileKey?: ProfileFieldKey; answerKey?: string;
@@ -66,6 +66,10 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
   const values = Object.values(batch.results);
   const submitted = values.filter(({ status }) => status === 'Submitted').length;
   const processed = values.filter(({ status }) => status !== 'Waiting').length;
+  const resumeRetries = batchJobs.filter((job) => {
+    const result = batch.results[job.id];
+    return result?.resumeRetry && !result.questions?.length && !result.needsEmployerForm;
+  });
   const fields = new Map<string, AnswerField>();
   for (const job of batchJobs) {
     for (const question of batch.results[job.id]?.questions ?? []) {
@@ -143,9 +147,9 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
         } else if (result.done) {
           finish('Batch finished.');
         } else if (ids.includes(result.id) && typeof result.status === 'string') {
-          const { status, questions, needsEmployerForm, manualQuestions } = result;
+          const { status, questions, needsEmployerForm, manualQuestions, resumeRetry } = result;
           setBatch((current) => ({ ...current, results: {
-            ...current.results, [result.id]: { status, questions, needsEmployerForm, manualQuestions },
+            ...current.results, [result.id]: { status, questions, needsEmployerForm, manualQuestions, resumeRetry },
           } }));
         }
       }
@@ -263,6 +267,12 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
         </button>
       </fieldset>
     </form>}
+    {resumeRetries.length > 0 && <div className="glass-panel workspace-panel application-answers">
+      <h2>Résumé upload needs a retry</h2>
+      <p>FirstRole is waiting for the employer form to confirm the attachment. Retry with your saved résumé.</p>
+      <button type="button" className="primary-button" disabled={running || saving || !eligible}
+        onClick={() => void start(resumeRetries, profile, false)}>Retry résumé upload</button>
+    </div>}
     {batchJobs.some((job) => batch.results[job.id]?.manualQuestions?.length) && (
       <div className="glass-panel workspace-panel application-answers">
         <h2>Employer requirements FirstRole could not complete</h2>
