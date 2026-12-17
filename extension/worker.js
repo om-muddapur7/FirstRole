@@ -52,7 +52,7 @@ async function apply({ job, profile, resume, answers }) {
         await wait(1000);
         const [{ result: confirmed }] = await chrome.scripting.executeScript({
           target: { tabId: tab.id },
-          func: () => !document.querySelector('form input[type=email]') &&
+          func: () => !document.querySelector('form input[type=email], #form[role=tabpanel] input[type=email]') &&
             /thank you for applying|application (?:has been )?(?:submitted|received)|we have received your application/i.test(document.body.innerText),
         }).catch(() => [{}]);
         if (confirmed) {

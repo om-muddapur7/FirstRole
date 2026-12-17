@@ -6,8 +6,8 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     firstName: ['given-name', 'first name', 'first_name'],
     lastName: ['family-name', 'last name', 'last_name'],
     email: ['email', 'email address', '_systemfield_email'],
-    phone: ['_systemfield_phone', 'tel', 'phone', 'phone number', 'telephone'],
-    linkedIn: ['linkedin', 'linkedin profile', 'linkedin url', 'linkedin profile url'],
+    phone: ['_systemfield_phone', 'tel', 'phone', 'phone number', 'mobile number', 'telephone'],
+    linkedIn: ['linkedin', 'linkedin profile', 'linkedin url', 'linkedin profile url', 'linkedin profile link'],
     gitHub: ['github', 'github profile', 'github url', 'github profile url'],
     portfolio: ['website', 'portfolio', 'portfolio url', 'personal website'],
     city: ['home location'],
@@ -28,9 +28,13 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   const referencedLabel = (input) => (input.getAttribute('aria-labelledby') || '').split(/\s+/)
     .map((id) => id && document.getElementById(id)?.textContent).filter(Boolean).join(' ');
   const labelOf = (input) => input.labels?.[0]?.textContent || input.getAttribute('aria-label') || referencedLabel(input);
+  const ashbyPanel = location.hostname === 'jobs.ashbyhq.com'
+    ? document.querySelector('#form[role=tabpanel][aria-labelledby=job-application-form]') : null;
+  const isWhatsAppChoice = (input) => Boolean(ashbyPanel && input.type === 'radio' && input.name === 'whatsAppConsent');
   function questionFor(input, radios = []) {
     const group = input.closest('[role=radiogroup], fieldset');
-    const label = ((radios.length ? (group && labelOf(group)) || group?.querySelector('legend')?.textContent : labelOf(input)) || '')
+    const label = (isWhatsAppChoice(input) ? 'Receive WhatsApp updates from this employer about this application?'
+      : (radios.length ? (group && labelOf(group)) || group?.querySelector('legend')?.textContent : labelOf(input)) || '')
       .trim().replace(/\s*[*✱]\s*$/, '').trim();
     if (!label || !['text', 'email', 'tel', 'number', 'textarea', 'url', 'select-one', 'radio', 'checkbox', 'date'].includes(input.type)) return;
     if (input.type === 'radio' && radios.length < 2) return;
@@ -44,20 +48,22 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     return {
       key: JSON.stringify([input.type, normalize(label), choices?.map(normalize).sort() ?? []]),
       label, type: input.type, choices, maxLength: input.maxLength > 0 ? input.maxLength : undefined,
-      profileField: fieldName(input),
+      profileField: fieldName(input), jobOnly: isWhatsAppChoice(input),
     };
   }
 
-  const forms = [...document.forms].filter((form) => {
+  const forms = (ashbyPanel ? [ashbyPanel] : [...document.forms]).filter((form) => {
     const names = [...form.querySelectorAll('input')].map(fieldName);
     return names.includes('email') && (names.includes('fullName') || (names.includes('firstName') && names.includes('lastName')));
   });
   if (forms.length !== 1) return null;
 
   const form = forms[0];
-  const button = [...form.elements].filter((item) => item.type === 'submit' &&
+  const elements = form instanceof HTMLFormElement
+    ? [...form.elements] : [...form.querySelectorAll('input, textarea, select, button')];
+  const button = elements.filter((item) => item.type === 'submit' &&
     item.getClientRects().length && /^submit (?:my )?application$/.test(normalize(item.textContent || item.value || '')));
-  const inputs = [...form.elements].filter((item) => item.matches('input, textarea, select') &&
+  const inputs = elements.filter((item) => item.matches('input, textarea, select') &&
     !item.matches(':disabled') && !item.readOnly && item.getClientRects().length);
   const radioGroup = (input) => input.type === 'radio' && input.name
     ? inputs.filter((other) => other.type === 'radio' && other.name === input.name) : [];
@@ -131,7 +137,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     if (['email', 'firstName', 'lastName', 'fullName'].includes(key) &&
         normalize(input.value) !== normalize(profile[key])) return 'Review identity fields';
     const label = labelOf(input) || input.name;
-    const required = input.required || radios.some((radio) => radio.required) || input.getAttribute('aria-required') === 'true' || /[*✱]\s*$/.test(label ?? '');
+    const required = input.required || isWhatsAppChoice(input) || radios.some((radio) => radio.required) || input.getAttribute('aria-required') === 'true' || /[*✱]\s*$/.test(label ?? '');
     const answered = radios.length ? radios.some((radio) => radio.checked) : input.type === 'checkbox' ? input.checked : input.value;
     const invalid = (required && !answered)
       || !input.validity.valid || input.getAttribute('aria-invalid') === 'true';
@@ -146,12 +152,12 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     status: questions.length ? 'Answers required' : 'Complete employer form', questions,
     needsEmployerForm: manualQuestions.size > 0, manualQuestions: [...manualQuestions],
   };
-  if (button.length !== 1 || new URL(form.action).origin !== location.origin
+  if (button.length !== 1 || (form instanceof HTMLFormElement && new URL(form.action).origin !== location.origin)
       || (button[0].hasAttribute('formaction') && new URL(button[0].formAction).origin !== location.origin)) {
     return 'Employer submission needs review';
   }
   if (button[0].disabled || form.querySelector('[aria-invalid=true]')) return 'Review incomplete form';
-  if (!form.checkValidity() || form.querySelector('[role=combobox][aria-expanded=true]')) return 'Complete required fields';
+  if ((form instanceof HTMLFormElement && !form.checkValidity()) || form.querySelector('[role=combobox][aria-expanded=true]')) return 'Complete required fields';
   if (!inputs.some((input) => fieldName(input) === 'email' && input.value)) return 'Review email';
   button[0].click();
   return 'clicked';
