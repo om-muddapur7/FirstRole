@@ -6,7 +6,7 @@ const url = 'https://jobs.ashbyhq.com/example/129ad76d-c5fd-4190-a5d9-688cafbe19
 const profile = { fullName: 'Sample Applicant', email: 'example@example.com' };
 const resume = { name: 'resume.pdf', type: 'application/pdf', data: 'JVBERi0xLjQ=' };
 
-function ashbyForm(t, { acceptsUpload = false, fileSelected = false } = {}) {
+function ashbyForm(t, { acceptsUpload = false, fileSelected = false, validationMessage } = {}) {
   let attachment = '';
   let submissions = 0;
   let droppedFile;
@@ -46,6 +46,8 @@ function ashbyForm(t, { acceptsUpload = false, fileSelected = false } = {}) {
     querySelectorAll(selector) {
       if (selector === 'input') return inputs;
       if (selector === 'input[type=file]') return [autofillInput, input];
+      if (selector === 'li, [role=alert]') return validationMessage
+        ? [{ textContent: validationMessage, getClientRects: () => [{}] }] : [];
       return [...inputs, button];
     },
   };
@@ -83,5 +85,12 @@ test('a native Ashby file selection without an employer attachment cannot submit
   assert.deepEqual(await completeForm(url, profile, { name: resume.name }, true), {
     status: 'Résumé upload not confirmed', resumeRetry: true,
   });
+  assert.equal(form.submissions(), 0);
+});
+
+test('only an explicit visible résumé rejection for the same applicant reopens an Ashby retry', async (t) => {
+  const form = ashbyForm(t, { validationMessage: 'Missing entry for required field:Resume' });
+  assert.equal(await completeForm(url, profile, null, false, {}, true), true);
+  assert.equal(await completeForm(url, { ...profile, email: 'another@example.com' }, null, false, {}, true), false);
   assert.equal(form.submissions(), 0);
 });
