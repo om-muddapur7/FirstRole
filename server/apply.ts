@@ -16,7 +16,9 @@ export async function applicationLinks(request: Request, settings: Settings, lin
   try {
     const verified = await lookup(new URL('/auth/v1/user', settings.projectUrl), {
       headers: { Authorization: `Bearer ${token}`, apikey: settings.publishableKey },
-      redirect: 'error', signal: AbortSignal.timeout(8000),
+      // Workers on older compatibility dates reject redirect: 'error'.
+      // Manual mode keeps credentials on the configured origin. The !ok check rejects redirects.
+      redirect: 'manual', signal: AbortSignal.timeout(8000),
     });
     if (verified.status === 401 || verified.status === 403) return json({ error: 'Log in to apply.' }, 401);
     if (!verified.ok) return json({ error: 'Sign-in could not be verified.' }, 503);
