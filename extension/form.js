@@ -1,4 +1,4 @@
-export async function completeForm(expectedUrl, profile, resume, submit = false, answers = {}) {
+export async function completeForm(expectedUrl, profile, resume, submit = false, answers = {}, inspectRejection = false) {
   if (location.href !== expectedUrl) return 'Review redirected page';
   const fields = {
     fullName: ['full name', 'name', '_systemfield_name'],
@@ -61,6 +61,12 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   const form = forms[0];
   const ashbyResumeLabel = ashbyPanel?.querySelector('label[for="_systemfield_resume"]');
   const ashbyResumeField = ashbyResumeLabel?.closest('.ashby-application-form-field-entry');
+  if (inspectRejection) {
+    const email = [...form.querySelectorAll('input')].find((input) => fieldName(input) === 'email');
+    return Boolean(ashbyResumeField && email?.value && normalize(email.value) === normalize(profile.email) &&
+      [...form.querySelectorAll('li, [role=alert]')].some((notice) => notice.getClientRects().length &&
+        /^missing entry for required field\s*:\s*r[eé]sum[eé]$/i.test(notice.textContent.trim())));
+  }
   const ashbyUpload = ashbyResumeField?.querySelector('.ashby-application-form-input-file');
   const ashbyAttached = () => Boolean(resume?.name && ashbyResumeField &&
     !ashbyResumeField.querySelector('.ashby-application-form-input-file-dropzone, [aria-busy=true], [role=progressbar]') &&

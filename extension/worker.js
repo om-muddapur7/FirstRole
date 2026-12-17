@@ -14,6 +14,23 @@ function applicationUrl(value) {
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const pending = 'Submission unverified · check employer tab';
+const resumeRetry = { status: 'Résumé upload not confirmed', resumeRetry: true };
+
+async function rejectedResumeTab(url, profile) {
+  if (url.hostname !== 'jobs.ashbyhq.com') return;
+  const tabs = await chrome.tabs.query({ url: url.href });
+  const checked = await Promise.all(tabs.map(async (tab) => {
+    if (tab.url !== url.href || tab.status !== 'complete') return;
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, null, false, {}, true],
+    }).catch(() => [{}]);
+    return result === true ? tab : undefined;
+  }));
+  const rejected = checked.filter(Boolean);
+  return rejected.length === 1 ? rejected[0] : undefined;
+}
+
 async function apply({ job, profile, resume, answers }) {
   const url = applicationUrl(job.url);
   if (!url) return 'Open manually · unsupported form';
@@ -22,11 +39,12 @@ async function apply({ job, profile, resume, answers }) {
   const key = 'attempt:' + Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
   return navigator.locks.request(key, async () => {
     const previous = (await chrome.storage.local.get(key))[key];
-    if (previous) return previous;
+    const rejected = previous === pending ? await rejectedResumeTab(url, profile) : undefined;
+    if (previous && !rejected) return previous;
     const pausedKey = 'paused:' + key;
     const pausedId = (await chrome.storage.session.get(pausedKey))[pausedKey];
     const pausedTab = pausedId ? await chrome.tabs.get(pausedId).catch(() => null) : null;
-    const tab = pausedTab?.url === url.href ? pausedTab : await chrome.tabs.create({ url: url.href, active: false });
+    const tab = rejected ?? (pausedTab?.url === url.href ? pausedTab : await chrome.tabs.create({ url: url.href, active: false }));
     await chrome.storage.session.set({ [pausedKey]: tab.id });
     for (let attempt = 0; attempt < 40; attempt++) {
       await wait(500);
@@ -38,7 +56,6 @@ async function apply({ job, profile, resume, answers }) {
       });
       if (!result) continue;
       if (result !== 'ready') return result;
-      const pending = 'Submission unverified · check employer tab';
       await chrome.storage.local.set({ [key]: pending });
       const [{ result: sent }] = await chrome.scripting.executeScript({
         target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, resume && { name: resume.name }, true, answers],
@@ -58,6 +75,11 @@ async function apply({ job, profile, resume, answers }) {
         if (confirmed) {
           await chrome.storage.local.set({ [key]: 'Submitted' });
           return 'Submitted';
+        }
+        if ((await rejectedResumeTab(url, profile))?.id === tab.id) {
+          await chrome.storage.local.remove(key);
+          await chrome.storage.session.set({ [pausedKey]: tab.id });
+          return resumeRetry;
         }
       }
       return pending;
