@@ -78,6 +78,7 @@ function Header({ path, session }: { path: string; session: Session }) {
           <a href="/" ref={homeLink} className="nav-link" aria-current={path === '/' ? 'page' : undefined}>Home</a>
           <a href="/jobs" className="nav-link" aria-current={path === '/jobs' ? 'page' : path.startsWith('/jobs/') || path === '/applications' ? 'location' : undefined}>Browse jobs</a>
           <a href="/pricing" className="nav-link" aria-current={path === '/pricing' ? 'page' : undefined}>Pricing</a>
+          {session.status === 'signed-in' && <a href="/applications?view=history" className="nav-link" aria-current={path === '/applications' ? 'page' : undefined}>Applications</a>}
           <a href="/profile" className="nav-link" aria-current={path === '/profile' ? 'page' : undefined}>Profile</a>
         </nav>
         <div className="nav-actions">
@@ -114,6 +115,7 @@ function SiteFooter() {
           <a href="/jobs">Browse jobs</a>
           <a href="/pricing">Pricing</a>
           <a href="/applications">Application queue</a>
+          <a href="/applications?view=history">Application history</a>
           <a href="/#about">About</a>
           <a href="/#features">How it works</a>
           <a href="/profile">Profile</a>
@@ -423,7 +425,7 @@ function App() {
           <button type="button" className="primary-button" onClick={() => { setState({ status: 'loading' }); setAttempt(attempt + 1); }}>Try again</button>
         </Notice></main>
       ) : isBoard ? <Board feed={state.feed} workspace={workspace} />
-        : isQueue ? <ApplicationQueue jobs={state.feed.jobs} workspace={workspace} session={session} />
+        : isQueue ? <ApplicationQueue key={workspace.profileKey} jobs={state.feed.jobs} workspace={workspace} session={session} />
         : job ? <JobDetail job={job} workspace={workspace} session={session} /> : (
         <main id="main" className="shell state-page"><Notice title="This job is unavailable" icon={<BriefcaseBusiness size={23} />}>
           <a href="/jobs" className="primary-button">Browse jobs <ArrowRight size={17} aria-hidden="true" /></a>

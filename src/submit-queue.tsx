@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApplyLoginRequired, applicationLogin, fetchApplicationLinks } from './auth';
 import type { ApplicationWorkspace, Profile, ProfileFieldKey } from './application-workspace';
 import type { Job } from './jobs';
+import type { useApplicationHistory } from './application-history';
 
 type Question = {
   key: string; label: string; type: string; choices?: string[]; maxLength?: number; profileField?: string; jobOnly?: boolean;
@@ -39,8 +40,9 @@ function readBatch(key: string): Batch {
   }
 }
 
-export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
-  jobs: Job[]; workspace: ApplicationWorkspace; progress: boolean; onProgress: (open: boolean) => void;
+export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, record }: {
+  jobs: Job[]; allJobs: Job[]; workspace: ApplicationWorkspace; progress: boolean; onProgress: (open: boolean) => void;
+  record: ReturnType<typeof useApplicationHistory>['record'];
 }) {
   const cacheKey = 'firstrole-application-progress:' + workspace.profileKey;
   const [batch, setBatch] = useState(() => readBatch(cacheKey));
@@ -51,6 +53,16 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const profile: Profile = workspace.profile;
   const eligible = profile.firstName && profile.lastName && profile.email && workspace.resume;
+
+  useEffect(() => {
+    // Recover the most recent batch saved by older versions in this tab.
+    const previous = readBatch(cacheKey);
+    for (const id of previous.ids) {
+      const result = previous.results[id];
+      const job = allJobs.find((entry) => entry.id === id);
+      if (job && result && result.status !== 'Waiting') record(job, result.status, undefined, true);
+    }
+  }, [cacheKey, record, allJobs]);
 
   useEffect(() => {
     if (progress) heading.current?.focus();
@@ -89,6 +101,7 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
     setMessage('Preparing applications…');
     const request = crypto.randomUUID();
     const ids = targetJobs.map((job) => job.id);
+    for (const job of targetJobs) record(job, 'Waiting');
     setBatch((current) => ({
       ids: newBatch ? ids : current.ids,
       results: { ...(newBatch ? {} : current.results), ...Object.fromEntries(ids.map((id) => [id, { status: 'Waiting' }])) },
@@ -103,8 +116,9 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
           const [scope, question] = JSON.parse(key) as [string, string];
           if (scope === employerScope(job) || scope === job.id) answers[question] = answer.value;
         }
-        return [{ id: job.id, url, answers }];
+        return [{ id: job.id, title: job.title, company: job.company, url, answers }];
       });
+      for (const job of targetJobs) if (!links[job.id]) record(job, 'Listing unavailable');
       setBatch((current) => ({ ...current, results: {
         ...current.results, ...Object.fromEntries(ids.filter((id) => !links[id]).map((id) => [id, { status: 'Listing unavailable' }])),
       } }));
@@ -123,11 +137,13 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
       const { firstName, lastName, email, phone, degree, institution, city, state, major, educationStartYear,
         graduationYear, tenthPercentage, twelfthPercentage, graduationCgpa, linkedIn, gitHub, portfolio } = savedProfile;
       function interrupt(text: string) {
+        for (const job of targetJobs) if (!received.has(job.id)) record(job, 'Check employer tab');
         setBatch((current) => ({ ...current, results: Object.fromEntries(Object.entries(current.results).map(([id, result]) =>
           [id, ids.includes(id) && result.status === 'Waiting' ? { status: 'Check employer tab' } : result],
         )) }));
         finish(text);
       }
+      const received = new Set(ids.filter((id) => !links[id]));
       let timeout = window.setTimeout(() => interrupt('Reload the FirstRole extension, then refresh this page.'), 4000);
       const clean = () => { clearTimeout(timeout); window.removeEventListener('message', receive); };
       unsubscribe.current = clean;
@@ -148,6 +164,9 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
           finish('Batch finished.');
         } else if (ids.includes(result.id) && typeof result.status === 'string') {
           const { status, questions, needsEmployerForm, manualQuestions, resumeRetry } = result;
+          received.add(result.id);
+          const job = targetJobs.find((entry) => entry.id === result.id);
+          if (job) record(job, status);
           setBatch((current) => ({ ...current, results: {
             ...current.results, [result.id]: { status, questions, needsEmployerForm, manualQuestions, resumeRetry },
           } }));
@@ -155,7 +174,7 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
       }
       window.addEventListener('message', receive);
       window.postMessage({
-        type: 'firstrole-start', request, jobs: targets,
+        type: 'firstrole-start', request, jobs: targets, account: workspace.profileKey,
         profile: { firstName, lastName, fullName: firstName + ' ' + lastName, email, phone, degree, institution,
           city: [city, state].filter(Boolean).join(', '), major, educationStartYear, graduationYear, tenthPercentage,
           twelfthPercentage, graduationCgpa, linkedIn, gitHub, portfolio },
@@ -170,6 +189,7 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
         [id, ids.includes(id) && result.status === 'Waiting' ? { status: 'Could not start' } : result],
       )) }));
       setRunning(false);
+      for (const job of targetJobs) record(job, 'Could not start');
       setMessage('Could not prepare your applications. Check your sign-in and saved résumé.');
     }
   }
@@ -270,7 +290,7 @@ export function SubmitQueue({ jobs, workspace, progress, onProgress }: {
     {resumeRetries.length > 0 && <div className="glass-panel workspace-panel application-answers">
       <h2>Résumé upload needs a retry</h2>
       <p>FirstRole is waiting for the employer form to confirm the attachment. Retry with your saved résumé.</p>
-      <button type="button" className="primary-button" disabled={running || saving || !eligible}
+      <button type="button" className="primary-button" data-firstrole-submit disabled={running || saving || !eligible}
         onClick={() => void start(resumeRetries, profile, false)}>Retry résumé upload</button>
     </div>}
     {batchJobs.some((job) => batch.results[job.id]?.manualQuestions?.length) && (

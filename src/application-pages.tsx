@@ -1,4 +1,5 @@
 import { SubmitQueue } from './submit-queue';
+import { useApplicationHistory } from './application-history';
 import { ArrowLeft, ArrowUpRight, Copy } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AccountAvatar } from './account-avatar';
@@ -8,7 +9,7 @@ import {
 } from './application-workspace';
 import { mergeSkills, ProfileRecords, SkillPicker } from './profile-editors';
 import { applicationLogin, ApplyLoginRequired, fetchApplicationLinks, type Session } from './auth';
-import { jobPath, type Job } from './jobs';
+import { formatDate, jobPath, type Job } from './jobs';
 import { fillProfileBlanks, readResume, ResumeImportError, resumeFileTypes } from './profile-import';
 
 type ProfileField = {
@@ -377,17 +378,20 @@ function reserveEmployerTab() {
 }
 
 export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; workspace: ApplicationWorkspace; session: Session }) {
-  const [progress, setProgress] = useState(() => new URLSearchParams(location.search).get('view') === 'progress');
+  const readView = () => new URLSearchParams(location.search).get('view');
+  const [view, setView] = useState(readView);
+  const [historyFilter, setHistoryFilter] = useState('all');
+  const applicationHistory = useApplicationHistory(workspace.profileKey);
   useEffect(() => {
-    const sync = () => setProgress(new URLSearchParams(location.search).get('view') === 'progress');
+    const sync = () => setView(readView());
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
   }, []);
 
-  function showProgress(open: boolean) {
-    const url = open ? '/applications?view=progress' : '/applications';
+  function showView(next: string | null) {
+    const url = next ? '/applications?view=' + next : '/applications';
     if (location.pathname + location.search !== url) history.pushState(null, '', url);
-    setProgress(open);
+    setView(next);
   }
 
   const [notice, setNotice] = useState('');
@@ -395,10 +399,13 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
   const [manualAutofillCopy, setManualAutofillCopy] = useState('');
   const [busy, setBusy] = useState(false);
   const canApply = session.status === 'signed-in';
-  const showStatus = progress && canApply;
+  const showStatus = view === 'progress' && canApply;
+  const showHistory = view === 'history' && canApply;
   const text = profileText(workspace.profile);
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const available = workspace.selected.flatMap((id) => byId.get(id) ?? []);
+  const confirmed = applicationHistory.records.filter((entry) => entry.status === 'Submitted');
+  const historyRows = applicationHistory.records.filter((entry) => historyFilter === 'all' || (entry.status === 'Submitted') === (historyFilter === 'submitted'));
   const unavailable = workspace.selected.filter((id) => !byId.has(id));
   const pending = available.filter((job) => !workspace.opened.includes(job.id));
   const batch = pending.slice(0, 5);
@@ -482,15 +489,50 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
 
   return (
     <main id="main" className="shell workspace-page">
-      <div hidden={showStatus}>
+      {view === 'history' && !canApply && session.status !== 'loading' && <section className="glass-panel workspace-panel">
+        <h1>Application history</h1><p>Sign in to see your application history for this browser.</p>
+        <a className="primary-button" href={applicationLogin()}>Log in</a>
+      </section>}
+      {canApply && <nav className="workspace-actions application-nav" aria-label="Applications">
+        <button className={view === null ? 'primary-button' : 'secondary-button'} type="button" onClick={() => showView(null)}>Queue</button>
+        <button className={showStatus ? 'primary-button' : 'secondary-button'} type="button" onClick={() => showView('progress')}>Progress</button>
+        <button className={showHistory ? 'primary-button' : 'secondary-button'} type="button" onClick={() => showView('history')}>Application history</button>
+      </nav>}
+      {showHistory && <section className="glass-panel workspace-panel">
+        <header className="workspace-intro">
+          <h1>Application history</h1>
+          <p>Track applications sent through FirstRole and their latest recorded outcomes.</p>
+        </header>
+        <div className="queue-stages history-summary">
+          <span><strong>{confirmed.length}</strong> submitted</span>
+          <span><strong>{applicationHistory.records.length - confirmed.length}</strong> pending or incomplete</span>
+        </div>
+        <label className="profile-field history-filter">Show applications
+          <select value={historyFilter} onChange={(event) => setHistoryFilter(event.target.value)}>
+            <option value="all">All applications</option><option value="submitted">Submitted</option><option value="pending">Pending or incomplete</option>
+          </select>
+        </label>
+        <p className="workspace-feedback">Only employer-confirmed submissions count as submitted. History is saved in this browser for your signed-in account.</p>
+        {applicationHistory.warning && <p role="alert" className="form-error">This browser blocked saving some application history.</p>}
+        {historyRows.length ? <ul className="queue-list">
+          {historyRows.map((entry) => <li className="queue-row history-row" key={entry.id}>
+            <div>{byId.has(entry.id) ? <a href={jobPath(byId.get(entry.id)!)}>{entry.title}</a> : <strong>{entry.title}</strong>}
+              <p>{entry.company}</p><p>{entry.submittedAt ? 'Confirmation recorded ' : 'Last recorded '}
+                <time dateTime={entry.submittedAt ?? entry.updatedAt}>{formatDate(entry.submittedAt ?? entry.updatedAt)}</time></p>
+            </div>
+            <span className={'tag ' + (entry.status === 'Submitted' ? 'history-submitted' : '')}>{entry.status === 'Waiting' ? 'Awaiting confirmation' : entry.status}</span>
+          </li>)}
+        </ul> : <p className="queue-empty">{historyFilter === 'all' ? 'Your applications will appear here when you start submitting jobs.' : 'No applications match this filter.'}</p>}
+      </section>}
+      <div hidden={showStatus || showHistory}>
       <a className="back-link" href="/jobs"><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
       <header className="workspace-intro">
         <h1>Application queue</h1>
         <p>Open the employer forms for your selected jobs. Use your saved details to complete and submit each form.</p>
       </header>
       </div>
-      <section className={showStatus ? '' : 'glass-panel workspace-panel'}>
-        {canApply && (available.length > 0 || showStatus) && <SubmitQueue key={workspace.profileKey} jobs={available} workspace={workspace} progress={showStatus} onProgress={showProgress} />}
+      <section hidden={showHistory} className={showStatus ? '' : 'glass-panel workspace-panel'}>
+        {canApply && (available.length > 0 || showStatus || showHistory) && <SubmitQueue key={workspace.profileKey} jobs={available} allJobs={jobs} workspace={workspace} progress={showStatus} onProgress={(open) => showView(open ? 'progress' : null)} record={applicationHistory.record} />}
         <div hidden={showStatus}>
         {available.length > 0 && <ol className="queue-stages">
           <li>{available.length} shortlisted</li><li>{available.length - pending.length} forms opened</li>
@@ -538,7 +580,8 @@ export function ApplicationQueue({ jobs, workspace, session }: { jobs: Job[]; wo
               <li className="queue-row" key={job.id}>
                 <div>
                   <a href={jobPath(job)}>{job.title}</a>
-                  <p>{job.company}{workspace.opened.includes(job.id) && ' · Form opened'}</p>
+                  <p>{job.company}{applicationHistory.records.find((entry) => entry.id === job.id)?.status === 'Submitted'
+                    ? ' · Submitted' : workspace.opened.includes(job.id) ? ' · Form opened' : ''}</p>
                 </div>
                 <div className="workspace-actions">
                   <button type="button" className="text-button" disabled={busy} onClick={() => workspace.toggleJob(job.id)}>Remove<span className="sr-only"> {job.title}</span></button>

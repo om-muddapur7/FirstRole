@@ -489,6 +489,13 @@ input[type="checkbox"] { accent-color: var(--green); }
 
 .application-progress .profile-progress { margin-top: 0; }
 .application-progress .queue-row { flex-wrap: wrap; gap: 8px 16px; }
+.application-nav { margin: 0 0 20px; }
+.history-summary { gap: 20px; margin-block: 16px; }
+.history-summary strong { font-size: 1.2rem; }
+.history-filter { max-width: 260px; }
+.history-row .tag { white-space: normal; }
+.history-submitted { color: #16803d; background: #dcfce7; }
+[data-theme='dark'] .history-submitted { color: #86efac; background: #14532d; }
 .application-answers { margin-top: 24px; }
 .application-answers h2 { font: 400 var(--subhead)/1.2 var(--display); }
 .application-answers > p { margin-top: 8px; color: var(--muted); }
