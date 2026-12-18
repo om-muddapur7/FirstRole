@@ -17,6 +17,31 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const pending = 'Submission unverified · check employer tab';
 const resumeRetry = { status: 'Résumé upload not confirmed', resumeRetry: true };
 
+const historyPrefix = (account) => typeof account === 'string' && /^account:[a-zA-Z0-9-]{1,100}$/.test(account)
+  ? 'application-history:' + account + ':' : undefined;
+
+async function saveHistory(account, job, status) {
+  const prefix = historyPrefix(account);
+  if (!prefix || ![job?.id, job?.title, job?.company, status].every((value) => typeof value === 'string' && value.length > 0 && value.length < 500)) return;
+  const key = prefix + job.id;
+  await navigator.locks.request(key, async () => {
+    const previous = (await chrome.storage.local.get(key))[key];
+    if (previous?.submittedAt) return;
+    const updatedAt = new Date().toISOString();
+    const { id, title, company } = job;
+    await chrome.storage.local.set({ [key]: {
+      id, title, company, status, firstAttemptAt: previous?.firstAttemptAt ?? updatedAt, updatedAt,
+      ...(status === 'Submitted' ? { submittedAt: updatedAt } : {}),
+    } });
+  });
+}
+
+async function readHistory(account) {
+  const prefix = historyPrefix(account);
+  if (!prefix) return [];
+  return Object.entries(await chrome.storage.local.get(null)).filter(([key]) => key.startsWith(prefix)).map(([, record]) => record);
+}
+
 async function rejectedResumeTab(url, profile) {
   if (url.hostname !== 'jobs.ashbyhq.com') return;
   const tabs = await chrome.tabs.query({ url: url.href });
@@ -92,9 +117,16 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !sender.url) return;
   const origin = new URL(sender.url);
   if (origin.pathname !== '/applications' || !['https://firstrole-om-muddapur7.pages.dev', 'http://localhost:5173', 'http://localhost:5174'].includes(origin.origin)) return;
-  apply(message).then(
-    (result) => respond(typeof result === 'string' ? { status: result } : result),
-    () => respond({ status: 'Check employer tab' }),
-  );
+  if (message.historyAccount) {
+    readHistory(message.historyAccount).then((records) => respond({ records }), () => respond({ records: [] }));
+    return true;
+  }
+  (async () => {
+    await saveHistory(message.account, message.job, 'Waiting').catch(() => {});
+    const result = await apply(message).catch(() => 'Check employer tab');
+    const outcome = typeof result === 'string' ? { status: result } : result;
+    await saveHistory(message.account, message.job, outcome.status).catch(() => {});
+    respond(outcome);
+  })();
   return true;
 });
