@@ -82,6 +82,7 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
     const result = batch.results[job.id];
     return result?.resumeRetry && !result.questions?.length && !result.needsEmployerForm;
   });
+  const questionRetries = batchJobs.filter((job) => batch.results[job.id]?.manualQuestions?.length);
   const fields = new Map<string, AnswerField>();
   for (const job of batchJobs) {
     for (const question of batch.results[job.id]?.questions ?? []) {
@@ -293,14 +294,16 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
       <button type="button" className="primary-button" data-firstrole-submit disabled={running || saving || !eligible}
         onClick={() => void start(resumeRetries, profile, false)}>Retry résumé upload</button>
     </div>}
-    {batchJobs.some((job) => batch.results[job.id]?.manualQuestions?.length) && (
+    {questionRetries.length > 0 && (
       <div className="glass-panel workspace-panel application-answers">
         <h2>Employer requirements FirstRole could not complete</h2>
         <ul>
-          {batchJobs.flatMap((job) => (batch.results[job.id]?.manualQuestions ?? []).map((label) =>
-            <li key={JSON.stringify([job.id, label])}>{job.company} · {label}</li>,
+          {questionRetries.flatMap((job) => (batch.results[job.id]?.manualQuestions ?? []).map((label) =>
+            <li key={JSON.stringify([job.id, label])}>{job.company} · {/^cards\[/.test(label) ? 'Employer question needs to be rechecked' : label}</li>,
           ))}
         </ul>
+        <button type="button" className="primary-button" data-firstrole-submit disabled={running || saving || !eligible}
+          onClick={() => void start(questionRetries, profile, false)}>Check missing questions again</button>
       </div>
     )}
     {!running && values.some(({ status, needsEmployerForm }) =>
