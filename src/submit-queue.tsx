@@ -7,7 +7,7 @@ import type { useApplicationHistory } from './application-history';
 type Question = {
   key: string; label: string; type: string; choices?: string[]; maxLength?: number; profileField?: string; jobOnly?: boolean;
 };
-type Result = { status: string; questions?: Question[]; needsEmployerForm?: boolean; manualQuestions?: string[]; resumeRetry?: boolean };
+type Result = { status: string; questions?: Question[]; needsEmployerForm?: boolean; manualQuestions?: string[]; resumeRetry?: boolean; unverifiedRetry?: boolean };
 type Batch = { ids: string[]; results: Record<string, Result> };
 type AnswerField = {
   id: string; question: Question; employers: string[]; profileKey?: ProfileFieldKey; answerKey?: string;
@@ -49,6 +49,7 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
   const [message, setMessage] = useState('');
   const [running, setRunning] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [retryConsent, setRetryConsent] = useState<string[]>([]);
   const unsubscribe = useRef<(() => void) | undefined>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const profile: Profile = workspace.profile;
@@ -74,7 +75,7 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
 
   useEffect(() => () => unsubscribe.current?.(), []);
 
-  const batchJobs = batch.ids.flatMap((id) => jobs.find((job) => job.id === id) ?? []);
+  const batchJobs = batch.ids.flatMap((id) => allJobs.find((job) => job.id === id) ?? []);
   const values = Object.values(batch.results);
   const submitted = values.filter(({ status }) => status === 'Submitted').length;
   const processed = values.filter(({ status }) => status !== 'Waiting').length;
@@ -83,6 +84,10 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
     return result?.resumeRetry && !result.questions?.length && !result.needsEmployerForm;
   });
   const questionRetries = batchJobs.filter((job) => batch.results[job.id]?.manualQuestions?.length);
+  const unverifiedRetries = batchJobs.filter((job) => {
+    const result = batch.results[job.id];
+    return result?.unverifiedRetry || result?.status === 'Check employer tab' || result?.status.startsWith('Submission unverified');
+  });
   const fields = new Map<string, AnswerField>();
   for (const job of batchJobs) {
     for (const question of batch.results[job.id]?.questions ?? []) {
@@ -96,7 +101,7 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
     }
   }
 
-  async function start(targetJobs: Job[], savedProfile: Profile, newBatch: boolean) {
+  async function start(targetJobs: Job[], savedProfile: Profile, newBatch: boolean, retryUnverified: string[] = []) {
     setRunning(true);
     onProgress(true);
     setMessage('Preparing applications…');
@@ -117,7 +122,7 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
           const [scope, question] = JSON.parse(key) as [string, string];
           if (scope === employerScope(job) || scope === job.id) answers[question] = answer.value;
         }
-        return [{ id: job.id, title: job.title, company: job.company, url, answers }];
+        return [{ id: job.id, title: job.title, company: job.company, url, answers, retryUnverified: retryUnverified.includes(job.id) }];
       });
       for (const job of targetJobs) if (!links[job.id]) record(job, 'Listing unavailable');
       setBatch((current) => ({ ...current, results: {
@@ -158,18 +163,18 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
         const result = event.data;
         if (event.source !== window || event.origin !== location.origin || result?.request !== request || result.type !== 'firstrole-result') return;
         clearTimeout(timeout);
-        timeout = window.setTimeout(() => interrupt('The extension stopped responding. Check the employer tabs.'), 60000);
+        timeout = window.setTimeout(() => interrupt('The extension stopped responding. Check the employer tabs.'), 120000);
         if (result.ready) {
           setMessage('Processing applications. Keep this page open.');
         } else if (result.done) {
           finish('Batch finished.');
         } else if (ids.includes(result.id) && typeof result.status === 'string') {
-          const { status, questions, needsEmployerForm, manualQuestions, resumeRetry } = result;
+          const { status, questions, needsEmployerForm, manualQuestions, resumeRetry, unverifiedRetry } = result;
           received.add(result.id);
           const job = targetJobs.find((entry) => entry.id === result.id);
           if (job) record(job, status);
           setBatch((current) => ({ ...current, results: {
-            ...current.results, [result.id]: { status, questions, needsEmployerForm, manualQuestions, resumeRetry },
+            ...current.results, [result.id]: { status, questions, needsEmployerForm, manualQuestions, resumeRetry, unverifiedRetry },
           } }));
         }
       }
@@ -259,7 +264,8 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
           const result = batch.results[id];
           return <li className="queue-row" key={id}>
             <span>{job ? `${job.company} · ${job.title}` : 'Listing no longer available'}</span>
-            <strong>{!running && result?.status === 'Waiting' ? 'Check employer tab' : result?.status ?? 'Waiting'}</strong>
+            <strong>{result?.status.startsWith('Submission unverified') ? 'Submission unverified'
+              : !running && result?.status === 'Waiting' ? 'Check employer tab' : result?.status ?? 'Waiting'}</strong>
           </li>;
         })}
       </ul>
@@ -293,6 +299,21 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
       <p>FirstRole is waiting for the employer form to confirm the attachment. Retry with your saved résumé.</p>
       <button type="button" className="primary-button" data-firstrole-submit disabled={running || saving || !eligible}
         onClick={() => void start(resumeRetries, profile, false)}>Retry résumé upload</button>
+    </div>}
+    {unverifiedRetries.length > 0 && <div className="glass-panel workspace-panel application-answers">
+      <h2>Unconfirmed applications</h2>
+      <p>FirstRole will check for an employer confirmation or a rejected submission and automatically retry when the employer confirms a failure.</p>
+      <p>If the earlier result is unavailable, select the applications you authorize FirstRole to try again. A repeat application may reach the employer.</p>
+      <fieldset disabled={running || saving}>
+        {unverifiedRetries.map((job) => <label key={job.id} className="profile-field">
+          <span>{job.company} · {job.title}</span>
+          <span className="workspace-actions unverified-consent"><input type="checkbox" checked={retryConsent.includes(job.id)}
+            onChange={(event) => setRetryConsent((current) => event.target.checked ? [...current, job.id] : current.filter((id) => id !== job.id))} />
+            <span>Retry if the earlier result cannot be verified</span></span>
+        </label>)}
+        <button type="button" className="primary-button" data-firstrole-submit disabled={running || saving || !eligible}
+          onClick={() => { const allowed = retryConsent; setRetryConsent([]); void start(unverifiedRetries, profile, false, allowed); }}>Check and retry applications</button>
+      </fieldset>
     </div>}
     {questionRetries.length > 0 && (
       <div className="glass-panel workspace-panel application-answers">

@@ -502,3 +502,5 @@ input[type="checkbox"] { accent-color: var(--green); }
 .application-answers fieldset { display: grid; gap: 16px; margin-top: 16px; }
 .application-answers small { color: var(--muted); }
 .application-answers .primary-button { justify-self: start; }
+.unverified-consent { flex-wrap: nowrap; }
+.unverified-consent input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 auto; }
