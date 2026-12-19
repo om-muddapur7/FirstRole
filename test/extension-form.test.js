@@ -94,3 +94,69 @@ test('only an explicit visible résumé rejection for the same applicant reopens
   assert.equal(await completeForm(url, { ...profile, email: 'another@example.com' }, null, false, {}, true), false);
   assert.equal(form.submissions(), 0);
 });
+
+test('reads Lever card prompts and excludes location dropdown messages from question labels', async (t) => {
+  const leverUrl = 'https://jobs.lever.co/example/129ad76d-c5fd-4190-a5d9-688cafbe1916/apply';
+  const questionLabels = [
+    'Share a link to a project you have built.',
+    'Describe a challenging technical problem and how you solved it.',
+    'Describe a project where you used AI.',
+    'Can you work on-site for six months and when can you join?',
+  ];
+  const locationChoices = ['Bengaluru, Bengaluru Urban, Karnataka, IND', 'Bengaluru, Bangalore, Karnataka, IND'];
+  let chosenLocation = '';
+  class Control {
+    get value() { return this.currentValue; }
+    set value(value) { this.currentValue = value; }
+    get validity() { return { valid: Boolean(this.value) }; }
+    focus() {}
+    dispatchEvent() {}
+  }
+  const field = (name, type, value, label, extra = {}) => {
+    const container = {
+      parentElement: { querySelector: () => ({ textContent: label + ' ✱' }) },
+      querySelector: () => ({ value: chosenLocation }),
+      querySelectorAll: () => name === 'location' ? locationChoices.map((textContent) => ({
+        textContent, getClientRects: () => [{}], click: () => { chosenLocation = textContent; },
+      })) : [],
+    };
+    return Object.assign(new Control(), {
+      name, type, value, required: true, labels: [], maxLength: -1,
+      getAttribute: () => null, getClientRects: () => [{}], matches: (selector) => selector === 'input, textarea, select',
+      closest: (selector) => selector === '.application-field' ? container : null,
+      ...extra,
+    });
+  };
+  const fields = [
+    field('name', 'text', profile.fullName, 'Full name'), field('email', 'email', profile.email, 'Email'),
+    field('location', 'text', 'Bengaluru', 'Current location', { id: 'location-input', labels: [{ textContent: 'Current location ✱ No location found. Loading' }] }),
+    field('org', 'text', '', 'Current company'),
+    ...questionLabels.map((label, index) => field(`cards[example-id][field${index}]`, 'textarea', '', label)),
+  ];
+  class Form {
+    elements = fields;
+    querySelectorAll(selector) { return selector === 'input' ? fields.filter((entry) => entry.type !== 'textarea') : []; }
+  }
+  const replacements = { location: new URL(leverUrl), document: { forms: [new Form()] }, HTMLFormElement: Form,
+    HTMLInputElement: Control, KeyboardEvent: Event };
+  const originals = new Map(Object.keys(replacements).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(replacements)) Object.defineProperty(globalThis, key, { value, configurable: true });
+  t.after(() => {
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  const result = await completeForm(leverUrl, profile, null, true);
+  assert.equal(result.status, 'Answers required');
+  assert.deepEqual(result.questions.map((question) => question.label), ['Current location', 'Current company', ...questionLabels]);
+  assert.deepEqual(result.questions[0].choices, locationChoices);
+  assert.deepEqual(JSON.parse(result.questions[0].key), ['text', 'current location', []]);
+  assert.equal(result.needsEmployerForm, false);
+  assert.deepEqual(result.manualQuestions, []);
+  t.mock.method(globalThis, 'setTimeout', (callback) => queueMicrotask(callback));
+  const answers = Object.fromEntries(result.questions.map((question, index) => [question.key, index === 0 ? locationChoices[1] : `Answer ${index}`]));
+  assert.equal(await completeForm(leverUrl, profile, null, false, answers), 'ready');
+  assert.equal(chosenLocation, locationChoices[1]);
+  assert.deepEqual(fields.slice(3).map(({ value }) => value), ['Answer 1', 'Answer 2', 'Answer 3', 'Answer 4', 'Answer 5']);
+});
