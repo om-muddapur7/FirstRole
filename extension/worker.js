@@ -1,4 +1,5 @@
 import { completeForm } from './form.js';
+import { submissionState } from './submission-state.js';
 
 function applicationUrl(value) {
   const url = new URL(value);
@@ -16,6 +17,7 @@ function applicationUrl(value) {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const pending = 'Submission unverified · check employer tab';
 const resumeRetry = { status: 'Résumé upload not confirmed', resumeRetry: true };
+const unverified = { status: 'Submission unverified', unverifiedRetry: true };
 
 const historyPrefix = (account) => typeof account === 'string' && /^account:[a-zA-Z0-9-]{1,100}$/.test(account)
   ? 'application-history:' + account + ':' : undefined;
@@ -56,22 +58,51 @@ async function rejectedResumeTab(url, profile) {
   return rejected.length === 1 ? rejected[0] : undefined;
 }
 
-async function apply({ job, profile, resume, answers }) {
+async function checkSubmission(tabId, url, profile) {
+  if (!tabId) return 'unknown';
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || tab.status !== 'complete') return 'unknown';
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId }, func: submissionState, args: [url.href, profile.email],
+  }).catch(() => [{}]);
+  return result ?? 'unknown';
+}
+
+export async function apply({ job, profile, resume, answers }) {
   const url = applicationUrl(job.url);
   if (!url) return 'Open manually · unsupported form';
   const identity = profile.email.trim().toLowerCase() + ':' + url.origin + url.pathname.replace(/\/$/, '');
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
   const key = 'attempt:' + Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
   return navigator.locks.request(key, async () => {
-    const previous = (await chrome.storage.local.get(key))[key];
-    const rejected = previous === pending ? await rejectedResumeTab(url, profile) : undefined;
-    if (previous && !rejected) return previous;
     const pausedKey = 'paused:' + key;
     const pausedId = (await chrome.storage.session.get(pausedKey))[pausedKey];
+    const previous = (await chrome.storage.local.get(key))[key];
+    if (previous === 'Submitted') return previous;
+    let rejected;
+    let freshRetry = false;
+    if (previous === pending || previous?.status === pending) {
+      if (previous?.tabId && pausedId === previous.tabId) {
+        const outcome = await checkSubmission(previous.tabId, url, profile);
+        if (outcome === 'submitted') {
+          await chrome.storage.local.set({ [key]: 'Submitted' });
+          return 'Submitted';
+        }
+        if (outcome === 'rejected' || outcome === 'resume-rejected') rejected = await chrome.tabs.get(previous.tabId).catch(() => null);
+      } else {
+        rejected = await rejectedResumeTab(url, profile);
+      }
+      if (!rejected && job.retryUnverified !== true) return unverified;
+      freshRetry = !rejected;
+      // A visible rejection or the applicant's explicit retry decision releases the previous hold.
+      await chrome.storage.local.remove(key);
+    } else if (previous) return previous;
     const pausedTab = pausedId ? await chrome.tabs.get(pausedId).catch(() => null) : null;
-    const tab = rejected ?? (pausedTab?.url === url.href ? pausedTab : await chrome.tabs.create({ url: url.href, active: false }));
+    const tab = rejected?.url === url.href ? rejected
+      : !freshRetry && pausedTab?.url === url.href ? pausedTab : await chrome.tabs.create({ url: url.href, active: false });
     await chrome.storage.session.set({ [pausedKey]: tab.id });
-    for (let attempt = 0; attempt < 40; attempt++) {
+    let resumeRetried = false;
+    attempts: for (let attempt = 0; attempt < 40; attempt++) {
       await wait(500);
       const current = await chrome.tabs.get(tab.id);
       if (current.status !== 'complete') continue;
@@ -81,7 +112,7 @@ async function apply({ job, profile, resume, answers }) {
       });
       if (!result) continue;
       if (result !== 'ready') return result;
-      await chrome.storage.local.set({ [key]: pending });
+      await chrome.storage.local.set({ [key]: { status: pending, tabId: tab.id } });
       const [{ result: sent }] = await chrome.scripting.executeScript({
         target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, resume && { name: resume.name }, true, answers],
       });
@@ -89,25 +120,24 @@ async function apply({ job, profile, resume, answers }) {
         await chrome.storage.local.remove(key);
         return sent || 'Review employer form';
       }
-      await chrome.storage.session.remove(pausedKey);
-      for (let check = 0; check < 12; check++) {
+      for (let check = 0; check < 35; check++) {
         await wait(1000);
-        const [{ result: confirmed }] = await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: () => !document.querySelector('form input[type=email], #form[role=tabpanel] input[type=email]') &&
-            /thank you for applying|application (?:has been )?(?:submitted|received)|we have received your application/i.test(document.body.innerText),
-        }).catch(() => [{}]);
-        if (confirmed) {
+        const outcome = await checkSubmission(tab.id, url, profile);
+        if (outcome === 'submitted') {
           await chrome.storage.local.set({ [key]: 'Submitted' });
+          await chrome.storage.session.remove(pausedKey);
           return 'Submitted';
         }
-        if ((await rejectedResumeTab(url, profile))?.id === tab.id) {
+        if (outcome === 'resume-rejected' || outcome === 'rejected') {
           await chrome.storage.local.remove(key);
-          await chrome.storage.session.set({ [pausedKey]: tab.id });
-          return resumeRetry;
+          if (!resumeRetried) {
+            resumeRetried = true;
+            continue attempts;
+          }
+          return outcome === 'resume-rejected' ? resumeRetry : 'Review incomplete form';
         }
       }
-      return pending;
+      return unverified;
     }
     return 'Review employer form';
   });

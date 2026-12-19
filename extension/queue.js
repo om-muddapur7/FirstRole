@@ -25,7 +25,7 @@ if (window === window.top && location.pathname === '/applications' &&
         report({
           id: job.id, status: result?.status || 'Check employer tab',
           questions: result?.questions, needsEmployerForm: result?.needsEmployerForm,
-          manualQuestions: result?.manualQuestions, resumeRetry: result?.resumeRetry,
+          manualQuestions: result?.manualQuestions, resumeRetry: result?.resumeRetry, unverifiedRetry: result?.unverifiedRetry,
         });
       } catch {
         report({ id: job.id, status: 'Check employer tab' });
