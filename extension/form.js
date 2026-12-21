@@ -76,10 +76,14 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
       [...form.querySelectorAll('li, [role=alert]')].some((notice) => notice.getClientRects().length &&
         /^missing entry for required field\s*:\s*r[eé]sum[eé]$/i.test(notice.textContent.trim())));
   }
-  const ashbyUpload = ashbyResumeField?.querySelector('.ashby-application-form-input-file');
-  const ashbyAttached = () => Boolean(resume?.name && ashbyResumeField &&
-    !ashbyResumeField.querySelector('.ashby-application-form-input-file-dropzone, [aria-busy=true], [role=progressbar]') &&
-    ashbyResumeField.innerText.includes(resume.name));
+  const ashbyAttached = () => {
+    const name = ashbyResumeField?.querySelector('.ashby-application-form-input-file-item-name');
+    const replace = ashbyResumeField?.querySelector('button.ashby-application-form-input-file-dropzone-upload');
+    return Boolean(resume?.name && name?.getClientRects().length && name.textContent.trim() === resume.name &&
+      replace?.textContent.trim().toLowerCase() === 'replace' && !replace.disabled &&
+      !document.body?.innerText?.toLowerCase().includes(`${resume.name} failed to upload`.toLowerCase()) &&
+      !ashbyResumeField.querySelector('[aria-busy=true], [role=progressbar]'));
+  };
   const elements = form instanceof HTMLFormElement
     ? [...form.elements] : [...form.querySelectorAll('input, textarea, select, button')];
   const button = elements.filter((item) => item.type === 'submit' &&
@@ -165,20 +169,12 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     }
     const files = [...form.querySelectorAll('input[type=file]')].filter((input) =>
       /resume|résumé|cv/i.test([input.name, input.id, input.getAttribute('aria-label'), ...[...input.labels].map((l) => l.textContent)].join(' ')));
-    if (resume && files.length === 1 && !files[0].disabled &&
-        (ashbyResumeField ? !ashbyAttached() : !files[0].files.length)) {
+    if (!ashbyResumeField && resume && files.length === 1 && !files[0].disabled && !files[0].files.length) {
       const bytes = Uint8Array.from(atob(resume.data), (char) => char.charCodeAt(0));
       const transfer = new DataTransfer();
       transfer.items.add(new File([bytes], resume.name, { type: resume.type }));
-      if (ashbyUpload?.contains(files[0])) {
-        ashbyUpload.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
-        for (let attempt = 0; attempt < 40 && !ashbyAttached(); attempt++) {
-          await new Promise((resolve) => setTimeout(resolve, 250));
-        }
-      } else if (!ashbyResumeField) {
-        files[0].files = transfer.files;
-        files[0].dispatchEvent(new Event('change', { bubbles: true }));
-      }
+      files[0].files = transfer.files;
+      files[0].dispatchEvent(new Event('change', { bubbles: true }));
     }
     await new Promise((resolve) => setTimeout(resolve, 1200));
     return 'ready';

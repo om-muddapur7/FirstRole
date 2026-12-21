@@ -1,5 +1,6 @@
 import { completeForm } from './form.js';
 import { submissionState } from './submission-state.js';
+import { uploadAshbyResume } from './ashby-resume.js';
 
 function applicationUrl(value) {
   const url = new URL(value);
@@ -112,6 +113,11 @@ export async function apply({ job, profile, resume, answers }) {
       });
       if (!result) continue;
       if (result !== 'ready') return result;
+      if (url.hostname === 'jobs.ashbyhq.com' && resume) {
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: 'MAIN', func: uploadAshbyResume, args: [url.href, resume],
+        }).catch(() => []);
+      }
       await chrome.storage.local.set({ [key]: { status: pending, tabId: tab.id } });
       const [{ result: sent }] = await chrome.scripting.executeScript({
         target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, resume && { name: resume.name }, true, answers],
