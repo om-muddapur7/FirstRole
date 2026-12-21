@@ -2,18 +2,7 @@ import { completeForm } from './form.js';
 import { submissionState } from './submission-state.js';
 import { uploadAshbyResume } from './ashby-resume.js';
 
-function applicationUrl(value) {
-  const url = new URL(value);
-  if (url.protocol !== 'https:' || url.port || url.username || url.password) return;
-  const path = url.pathname.replace(/\/$/, '');
-  if (/^(job-)?boards\.(eu\.)?greenhouse\.io$/.test(url.hostname) && /^\/[\w-]+\/jobs\/\d+$/.test(path)) return url;
-  if (!/^\/[\w.-]+\/[\da-f-]{36}(\/apply|\/application)?$/i.test(path)) return;
-  const base = path.replace(/\/(apply|application)$/, '');
-  if (['jobs.lever.co', 'jobs.eu.lever.co'].includes(url.hostname)) url.pathname = base + '/apply';
-  else if (url.hostname === 'jobs.ashbyhq.com') url.pathname = base + '/application';
-  else return;
-  return url;
-}
+import { applicationUrl, applicationIdentity } from './application-url.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const pending = 'Submission unverified · check employer tab';
@@ -70,9 +59,9 @@ async function checkSubmission(tabId, url, profile) {
 }
 
 export async function apply({ job, profile, resume, answers }) {
-  const url = applicationUrl(job.url);
+  const url = applicationUrl(job.url, job.id);
   if (!url) return 'Open manually · unsupported form';
-  const identity = profile.email.trim().toLowerCase() + ':' + url.origin + url.pathname.replace(/\/$/, '');
+  const identity = profile.email.trim().toLowerCase() + ':' + applicationIdentity(url);
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
   const key = 'attempt:' + Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
   return navigator.locks.request(key, async () => {

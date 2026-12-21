@@ -10,7 +10,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     linkedIn: ['linkedin', 'linkedin profile', 'linkedin url', 'linkedin profile url', 'linkedin profile link'],
     gitHub: ['github', 'github profile', 'github url', 'github profile url'],
     portfolio: ['website', 'portfolio', 'portfolio url', 'personal website'],
-    city: ['home location', 'current location'],
+    city: ['home location', 'current location', 'candidate-location', 'location (city)'],
     major: ['branch', 'major', 'field of study'],
     educationStartYear: ['start date year', 'start-year--0'],
     graduationYear: ['end date year', 'end-year--0', 'graduation year'],
@@ -19,6 +19,9 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     graduationCgpa: ['graduation cgpa ( on scale of 1-10)', 'graduation cgpa (on scale of 1-10)'],
   };
   const normalize = (value) => value.trim().toLowerCase().replace(/\s*[*✱]\s*$/, '').replace(/\s+/g, ' ');
+  const greenhouse = /^(job-)?boards\.(eu\.)?greenhouse\.io$/.test(location.hostname);
+  const selectedGreenhouse = (input) => greenhouse && input.getAttribute('role') === 'combobox'
+    ? input.closest('.select__control')?.querySelector('.select__single-value')?.textContent?.trim() : undefined;
   const lever = ['jobs.lever.co', 'jobs.eu.lever.co'].includes(location.hostname);
   const leverQuestion = (input) => lever
     ? input.closest('.application-field')?.parentElement?.querySelector(':scope > .application-label')?.textContent : undefined;
@@ -89,7 +92,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   const button = elements.filter((item) => item.type === 'submit' &&
     item.getClientRects().length && /^submit (?:my )?application$/.test(normalize(item.textContent || item.value || '')));
   const inputs = elements.filter((item) => item.matches('input, textarea, select') &&
-    !item.matches(':disabled') && !item.readOnly && item.getClientRects().length);
+    !item.matches(':disabled') && !item.readOnly && item.getClientRects().length && item.getAttribute('aria-hidden') !== 'true');
   const radioGroup = (input) => input.type === 'radio' && input.name
     ? inputs.filter((other) => other.type === 'radio' && other.name === input.name) : [];
   const controls = inputs.filter((input) => !radioGroup(input).length || radioGroup(input)[0] === input)
@@ -99,7 +102,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     input.click();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, candidate);
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < (greenhouse ? 24 : 8); attempt++) {
       const list = document.getElementById(input.getAttribute('aria-controls') || '');
       const options = [...(list?.querySelectorAll('[role=option]:not([aria-disabled=true])') ?? [])]
         .filter((option) => normalize(option.textContent) === normalize(candidate));
@@ -153,6 +156,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
         await chooseLeverLocation(input, candidate);
         continue;
       }
+      if (selectedGreenhouse(input)) continue;
       if (input.value && input.validity.valid && input.getAttribute('aria-invalid') !== 'true') continue;
       if (!question && !['text', 'email', 'tel', 'number', 'textarea', 'url', 'select-one'].includes(input.type)) continue;
       if (input.getAttribute('role') === 'combobox') {
@@ -187,7 +191,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
         normalize(input.value) !== normalize(profile[key])) return 'Review identity fields';
     const label = leverQuestion(input) || labelOf(input);
     const required = input.required || isWhatsAppChoice(input) || radios.some((radio) => radio.required) || input.getAttribute('aria-required') === 'true' || /[*✱]\s*$/.test(label ?? '');
-    const answered = radios.length ? radios.some((radio) => radio.checked) : input.type === 'checkbox' ? input.checked : input.value;
+    const answered = radios.length ? radios.some((radio) => radio.checked) : input.type === 'checkbox' ? input.checked : selectedGreenhouse(input) || input.value;
     const invalid = (required && (!answered || isLeverLocation(input) && !selectedLocation(input)))
       || !input.validity.valid || input.getAttribute('aria-invalid') === 'true';
     if (!invalid || input.type === 'file' && ashbyResumeField?.contains(input)) continue;

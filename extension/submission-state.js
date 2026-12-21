@@ -6,6 +6,8 @@ export function submissionState(expectedUrl, email) {
   if (current.origin !== expected.origin ||
       !(current.pathname.replace(/\/$/, '') === path || current.pathname.startsWith(path + '/'))) return 'unknown';
 
+  if (path === '/embed/job_app' && (current.searchParams.get('for') !== expected.searchParams.get('for') || current.searchParams.get('token') !== expected.searchParams.get('token'))) return 'unknown';
+
   const visible = (element) => element.getClientRects().length > 0 && !element.closest('[hidden], [aria-hidden=true]');
   const form = [...document.querySelectorAll('form, #form[role=tabpanel]')].find((element) =>
     [...element.querySelectorAll('input[type=email]')].some(visible));
