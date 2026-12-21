@@ -184,7 +184,7 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
         profile: { firstName, lastName, fullName: firstName + ' ' + lastName, email, phone, degree, institution,
           city: [city, state].filter(Boolean).join(', '), major, educationStartYear, graduationYear, tenthPercentage,
           twelfthPercentage, graduationCgpa, linkedIn, gitHub, portfolio },
-        resume: file && { name: file.name, type: file.file.type, data },
+        resume: file && { name: file.name, type: file.file.type, size: file.file.size, data },
       }, location.origin);
     } catch (failure) {
       if (failure instanceof ApplyLoginRequired) {
