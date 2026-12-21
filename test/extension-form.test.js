@@ -1,31 +1,49 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { completeForm } from '../extension/form.js';
+import { uploadAshbyResume } from '../extension/ashby-resume.js';
 
 const url = 'https://jobs.ashbyhq.com/example/129ad76d-c5fd-4190-a5d9-688cafbe1916/application';
 const profile = { fullName: 'Sample Applicant', email: 'example@example.com' };
 const resume = { name: 'resume.pdf', type: 'application/pdf', data: 'JVBERi0xLjQ=' };
 
-function ashbyForm(t, { acceptsUpload = false, fileSelected = false, validationMessage } = {}) {
+function ashbyForm(t, { acceptsUpload = false, acceptsDrop = false, fileSelected = false, validationMessage, uploadError = false } = {}) {
   let attachment = '';
   let submissions = 0;
   let droppedFile;
+  let uploadCount = 0;
   const field = (id, type, value) => ({
     id, type, value, validity: { valid: true },
     getAttribute: () => null, getClientRects: () => [{}],
     matches: (selector) => selector === 'input, textarea, select', closest: () => null,
   });
-  const input = {
+  class Picker {
+    get files() { return this.selectedFiles; }
+    set files(files) { this.selectedFiles = files; }
+    dispatchEvent(event) {
+      if (event.type === 'change') {
+        uploadCount++;
+        [droppedFile] = this.files;
+        if (acceptsUpload) attachment = droppedFile.name;
+      }
+    }
+  }
+  const input = Object.assign(new Picker(), {
     ...field('_systemfield_resume', 'file', ''), required: true,
     labels: [{ textContent: 'Resume' }], files: fileSelected ? [resume] : [],
-  };
+  });
   const autofillInput = { ...field('', 'file', ''), labels: [], files: [] };
   const dropzone = {
     contains: (element) => element === input,
     dispatchEvent(event) {
       assert.equal(event.type, 'drop');
+      uploadCount++;
       [droppedFile] = event.dataTransfer.files;
-      if (acceptsUpload) attachment = droppedFile.name;
+      if (acceptsDrop) attachment = droppedFile.name;
+    },
+    querySelector(selector) {
+      if (selector.startsWith('button.')) return { textContent: attachment ? 'Replace' : 'Upload File', disabled: false };
+      return null;
     },
   };
   const resumeField = {
@@ -33,7 +51,12 @@ function ashbyForm(t, { acceptsUpload = false, fileSelected = false, validationM
     get innerText() { return attachment || 'Resume Upload File'; },
     querySelector(selector) {
       if (selector === '.ashby-application-form-input-file') return dropzone;
-      return attachment ? null : {};
+      if (selector.startsWith('input[type=file]')) return attachment ? null : input;
+      if (selector === '.ashby-application-form-input-file-item-name') return attachment ? { textContent: attachment, getClientRects: () => [{}] } : null;
+      if (selector.startsWith('button.')) return { textContent: attachment ? 'Replace' : 'Upload File', disabled: false };
+      // Ashby keeps the drop zone present after a successful upload.
+      if (selector.includes('dropzone')) return {};
+      return null;
     },
   };
   const inputs = [field('_systemfield_name', 'text', profile.fullName), field('_systemfield_email', 'email', profile.email), input, autofillInput];
@@ -53,7 +76,9 @@ function ashbyForm(t, { acceptsUpload = false, fileSelected = false, validationM
   };
   t.mock.method(globalThis, 'setTimeout', (callback) => queueMicrotask(callback));
   const globals = {
-    location: new URL(url), document: { querySelector: () => panel }, HTMLFormElement: class {},
+    location: new URL(url), document: { querySelector: (selector) => selector.includes(' label[') ? { closest: () => resumeField } : panel,
+      body: { get innerText() { return uploadError && attachment ? attachment + ' failed to upload' : ''; } } }, HTMLFormElement: class {},
+    HTMLInputElement: Picker,
     DragEvent: class { constructor(type, options) { this.type = type; Object.assign(this, options); } },
     DataTransfer: class {
       files = [];
@@ -68,16 +93,36 @@ function ashbyForm(t, { acceptsUpload = false, fileSelected = false, validationM
       else delete globalThis[key];
     }
   });
-  return { uploaded: () => droppedFile, submissions: () => submissions };
+  return { uploaded: () => droppedFile, submissions: () => submissions, uploads: () => uploadCount };
 }
 
-test('drops the résumé into the required Ashby field and waits for its attachment UI', async (t) => {
+test('accepts the native Ashby file item even when the Replace drop zone remains visible', async (t) => {
   const form = ashbyForm(t, { acceptsUpload: true, fileSelected: true });
   assert.equal(await completeForm(url, profile, resume), 'ready');
+  assert.equal(await uploadAshbyResume(url, { ...resume, size: 8 }), 'Attached');
   assert.equal(form.uploaded().name, resume.name);
   assert.equal(await form.uploaded().text(), '%PDF-1.4');
+  assert.equal(await uploadAshbyResume(url, resume), 'Attached');
+  assert.equal(form.uploads(), 1);
   assert.equal(await completeForm(url, profile, { name: resume.name }, true), 'clicked');
   assert.equal(form.submissions(), 1);
+});
+
+test('uses Ashby drop as a fallback when its native file picker does not attach the document', async (t) => {
+  const form = ashbyForm(t, { acceptsDrop: true });
+  assert.equal(await uploadAshbyResume(url, { ...resume, type: '', size: 8 }), 'Attached');
+  assert.equal(form.uploads(), 2);
+  assert.equal(form.uploaded().type, 'application/pdf');
+  assert.equal(await completeForm(url, profile, { name: resume.name }, true), 'clicked');
+});
+
+test('a visible Ashby upload failure never counts as an accepted résumé', async (t) => {
+  const form = ashbyForm(t, { acceptsUpload: true, uploadError: true });
+  assert.equal(await uploadAshbyResume(url, resume), 'Upload not confirmed');
+  assert.deepEqual(await completeForm(url, profile, { name: resume.name }, true), {
+    status: 'Résumé upload not confirmed', resumeRetry: true,
+  });
+  assert.equal(form.submissions(), 0);
 });
 
 test('a native Ashby file selection without an employer attachment cannot submit', async (t) => {
