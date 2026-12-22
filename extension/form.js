@@ -104,18 +104,31 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
       .filter((option) => option.textContent.trim());
   }
 
-  function openCombo(input) {
+  async function openCombo(input) {
     input.focus();
     if (isGreenhouseSelect(input)) {
-      input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+      if (input.getAttribute('aria-expanded') === 'true') return;
+      const toggle = input.closest('.select__control')?.querySelector('button[aria-label="Toggle flyout"]');
+      if (toggle) toggle.click();
+      else input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+      await new Promise((resolve) => setTimeout(resolve, 100));
       if (input.getAttribute('aria-expanded') !== 'true') {
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setTimeout(resolve, 100));
       }
     } else input.click();
   }
 
   async function chooseCombobox(input, candidate) {
-    openCombo(input);
+    await openCombo(input);
+    if (isGreenhouseSelect(input)) {
+      const exact = comboOptions(input).filter((option) => normalize(option.textContent) === normalize(candidate));
+      if (exact.length === 1) {
+        exact[0].click();
+        input.blur();
+        return;
+      }
+    }
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, candidate);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     for (let attempt = 0; attempt < (greenhouse ? 24 : 8); attempt++) {
@@ -139,7 +152,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   }
 
   async function greenhouseChoices(input) {
-    openCombo(input);
+    await openCombo(input);
     for (let attempt = 0; attempt < 12; attempt++) {
       const choices = [...new Set(comboOptions(input).map((option) => option.textContent.trim()))];
       if (choices.length) {

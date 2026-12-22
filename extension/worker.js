@@ -93,13 +93,14 @@ export async function apply({ job, profile, resume, answers }) {
     await chrome.storage.session.set({ [pausedKey]: tab.id });
     let resumeRetried = false;
     let identityRetried = false;
+    const formWorld = /^(job-)?boards\.(eu\.)?greenhouse\.io$/.test(url.hostname) ? 'MAIN' : 'ISOLATED';
     attempts: for (let attempt = 0; attempt < 40; attempt++) {
       await wait(500);
       const current = await chrome.tabs.get(tab.id);
       if (current.status !== 'complete') continue;
       if (current.url !== url.href) return 'Review redirected page';
       const [{ result }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, resume, false, answers],
+        target: { tabId: tab.id }, world: formWorld, func: completeForm, args: [url.href, profile, resume, false, answers],
       });
       if (!result) continue;
       if (result !== 'ready') return result;
@@ -110,7 +111,7 @@ export async function apply({ job, profile, resume, answers }) {
       }
       await chrome.storage.local.set({ [key]: { status: pending, tabId: tab.id } });
       const [{ result: sent }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, func: completeForm, args: [url.href, profile, resume && { name: resume.name }, true, answers],
+        target: { tabId: tab.id }, world: formWorld, func: completeForm, args: [url.href, profile, resume && { name: resume.name }, true, answers],
       });
       if (sent !== 'clicked') {
         await chrome.storage.local.remove(key);
