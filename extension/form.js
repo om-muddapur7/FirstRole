@@ -20,7 +20,8 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   };
   const normalize = (value) => value.trim().toLowerCase().replace(/\s*[*✱]\s*$/, '').replace(/\s+/g, ' ');
   const greenhouse = /^(job-)?boards\.(eu\.)?greenhouse\.io$/.test(location.hostname);
-  const selectedGreenhouse = (input) => greenhouse && input.getAttribute('role') === 'combobox'
+  const isGreenhouseSelect = (input) => greenhouse && input.getAttribute('role') === 'combobox';
+  const selectedGreenhouse = (input) => isGreenhouseSelect(input)
     ? input.closest('.select__control')?.querySelector('.select__single-value')?.textContent?.trim() : undefined;
   const lever = ['jobs.lever.co', 'jobs.eu.lever.co'].includes(location.hostname);
   const leverQuestion = (input) => lever
@@ -97,23 +98,56 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     ? inputs.filter((other) => other.type === 'radio' && other.name === input.name) : [];
   const controls = inputs.filter((input) => !radioGroup(input).length || radioGroup(input)[0] === input)
     .map((input) => ({ input, radios: radioGroup(input), question: questionFor(input, radioGroup(input)) }));
-  async function chooseCombobox(input, candidate) {
+  function comboOptions(input) {
+    const list = document.getElementById(input.getAttribute('aria-controls') || '');
+    return [...(list?.querySelectorAll('[role=option]:not([aria-disabled=true]), .select__option:not(.select__option--is-disabled)') ?? [])]
+      .filter((option) => option.textContent.trim());
+  }
+
+  function openCombo(input) {
     input.focus();
-    input.click();
+    if (isGreenhouseSelect(input)) {
+      input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+      if (input.getAttribute('aria-expanded') !== 'true') {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
+      }
+    } else input.click();
+  }
+
+  async function chooseCombobox(input, candidate) {
+    openCombo(input);
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, candidate);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     for (let attempt = 0; attempt < (greenhouse ? 24 : 8); attempt++) {
-      const list = document.getElementById(input.getAttribute('aria-controls') || '');
-      const options = [...(list?.querySelectorAll('[role=option]:not([aria-disabled=true])') ?? [])]
-        .filter((option) => normalize(option.textContent) === normalize(candidate));
+      const available = comboOptions(input);
+      const exact = available.filter((option) => normalize(option.textContent) === normalize(candidate));
+      const parts = normalize(candidate).split(',').map((part) => part.trim()).filter(Boolean);
+      const options = exact.length || input.id !== 'candidate-location' ? exact : available.filter((option) => {
+        const place = normalize(option.textContent).split(',').map((part) => part.trim());
+        return parts.every((part) => place.includes(part));
+      });
       if (options.length === 1) {
         options[0].click();
+        input.blur();
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 125));
     }
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '');
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.blur();
+  }
+
+  async function greenhouseChoices(input) {
+    openCombo(input);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const choices = [...new Set(comboOptions(input).map((option) => option.textContent.trim()))];
+      if (choices.length) {
+        input.blur();
+        return choices.length <= 300 ? choices : undefined;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     input.blur();
   }
   async function chooseLeverLocation(input, candidate) {
@@ -156,8 +190,9 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
         await chooseLeverLocation(input, candidate);
         continue;
       }
-      if (selectedGreenhouse(input)) continue;
-      if (input.value && input.validity.valid && input.getAttribute('aria-invalid') !== 'true') continue;
+      if (selectedGreenhouse(input) && (!saved || normalize(selectedGreenhouse(input)) === normalize(saved))) continue;
+      if (input.value && input.validity.valid && input.getAttribute('aria-invalid') !== 'true' &&
+          (!saved || normalize(input.value) === normalize(saved))) continue;
       if (!question && !['text', 'email', 'tel', 'number', 'textarea', 'url', 'select-one'].includes(input.type)) continue;
       if (input.getAttribute('role') === 'combobox') {
         await chooseCombobox(input, candidate);
@@ -195,7 +230,10 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     const invalid = (required && (!answered || isLeverLocation(input) && !selectedLocation(input)))
       || !input.validity.valid || input.getAttribute('aria-invalid') === 'true';
     if (!invalid || input.type === 'file' && ashbyResumeField?.contains(input)) continue;
-    if (question && controls.filter((other) => other.question?.key === question.key).length === 1) questions.push(question);
+    if (question && controls.filter((other) => other.question?.key === question.key).length === 1) {
+      const choices = isGreenhouseSelect(input) && input.id !== 'candidate-location' ? await greenhouseChoices(input) : undefined;
+      questions.push(choices ? { ...question, choices } : question);
+    }
     else manualQuestions.add(label?.trim() || 'Required question without a readable label');
   }
   const ordinaryFiles = [...form.querySelectorAll('input[type=file]')];

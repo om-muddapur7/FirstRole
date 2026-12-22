@@ -92,6 +92,7 @@ export async function apply({ job, profile, resume, answers }) {
       : !freshRetry && pausedTab?.url === url.href ? pausedTab : await chrome.tabs.create({ url: url.href, active: false });
     await chrome.storage.session.set({ [pausedKey]: tab.id });
     let resumeRetried = false;
+    let identityRetried = false;
     attempts: for (let attempt = 0; attempt < 40; attempt++) {
       await wait(500);
       const current = await chrome.tabs.get(tab.id);
@@ -113,6 +114,11 @@ export async function apply({ job, profile, resume, answers }) {
       });
       if (sent !== 'clicked') {
         await chrome.storage.local.remove(key);
+        if (sent === 'Review identity fields' && !identityRetried) {
+          identityRetried = true;
+          await wait(1500);
+          continue attempts;
+        }
         return sent || 'Review employer form';
       }
       for (let check = 0; check < 35; check++) {
