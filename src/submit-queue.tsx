@@ -280,8 +280,8 @@ export function SubmitQueue({ jobs, allJobs, workspace, progress, onProgress, re
           return <div className="profile-field" key={id}>
             <label htmlFor={inputId}>{question.label}</label>
             <small>{employers.join(', ')}</small>
-            {question.type === 'checkbox' ? <input id={inputId} name={id} type="checkbox" value="Confirm" />
-              : question.choices ? <select id={inputId} name={id} defaultValue={question.choices.includes(value) ? value : ''}>
+            {question.type === 'checkbox' ? <input id={inputId} name={id} type="checkbox" value="Confirm" defaultChecked={value === 'Confirm'} />
+              : question.choices ? <select id={inputId} name={id} defaultValue={question.choices.find((choice) => choice.trim().toLowerCase() === value.trim().toLowerCase()) ?? ''}>
               <option value="">Choose an answer</option>
               {question.choices.map((choice) => <option key={choice}>{choice}</option>)}
             </select> : question.type === 'textarea' || question.label.length > 55
