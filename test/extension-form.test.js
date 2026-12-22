@@ -3,6 +3,53 @@ import test from 'node:test';
 import { completeForm } from '../extension/form.js';
 import { uploadAshbyResume } from '../extension/ashby-resume.js';
 
+test('Greenhouse dropdown answers keep a stable key and select the employer option on retry', async (t) => {
+  const greenhouseUrl = 'https://job-boards.greenhouse.io/embed/job_app?for=example&token=123';
+  let selected = '';
+  let expanded = false;
+  const choices = ['Yes', 'No'];
+  class Control {
+    get value() { return this.currentValue ?? ''; }
+    set value(value) { this.currentValue = value; }
+    get validity() { return { valid: true }; }
+    focus() {}
+    blur() { expanded = false; }
+    dispatchEvent(event) { if (event.type === 'mousedown') expanded = true; }
+  }
+  const control = (id, text, value, combo = false) => Object.assign(new Control(), {
+    id, type: 'text', value, labels: [{ textContent: text }], required: true, maxLength: -1,
+    getAttribute: (name) => combo ? ({ role: 'combobox', 'aria-expanded': String(expanded), 'aria-controls': 'choices' })[name] : null,
+    getClientRects: () => [{}], matches: (selector) => selector === 'input, textarea, select',
+    closest: (selector) => combo && selector === '.select__control' ? { querySelector: () => selected ? { textContent: selected } : null } : null,
+  });
+  const applicant = { firstName: 'Sample', lastName: 'Applicant', email: profile.email };
+  const fields = [control('first_name', 'First Name', applicant.firstName), control('last_name', 'Last Name', applicant.lastName),
+    control('email', 'Email', applicant.email), control('question_123', 'Available to start?', '', true)];
+  class Form {
+    elements = fields;
+    querySelectorAll(selector) { return selector === 'input' ? fields : []; }
+  }
+  const replacements = { location: new URL(greenhouseUrl), HTMLFormElement: Form, HTMLInputElement: Control,
+    MouseEvent: Event, KeyboardEvent: Event, document: { forms: [new Form()],
+      getElementById: () => expanded ? { querySelectorAll: () => choices.map((textContent) => ({
+        textContent, click: () => { selected = textContent; fields[3].value = ''; },
+      })) } : null } };
+  const originals = new Map(Object.keys(replacements).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(replacements)) Object.defineProperty(globalThis, key, { value, configurable: true });
+  t.after(() => { for (const [key, descriptor] of originals) {
+    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+    else delete globalThis[key];
+  } });
+  t.mock.method(globalThis, 'setTimeout', (callback) => queueMicrotask(callback));
+  const missing = await completeForm(greenhouseUrl, applicant, null, true);
+  assert.equal(missing.status, 'Answers required');
+  assert.deepEqual(missing.questions[0].choices, choices);
+  assert.deepEqual(JSON.parse(missing.questions[0].key), ['text', 'available to start?', []]);
+  assert.equal(await completeForm(greenhouseUrl, applicant, null, false, { [missing.questions[0].key]: 'yes' }), 'ready');
+  assert.equal(selected, 'Yes');
+  assert.equal(await completeForm(greenhouseUrl, applicant, null, true), 'Employer submission needs review');
+});
+
 const url = 'https://jobs.ashbyhq.com/example/129ad76d-c5fd-4190-a5d9-688cafbe1916/application';
 const profile = { fullName: 'Sample Applicant', email: 'example@example.com' };
 const resume = { name: 'resume.pdf', type: 'application/pdf', data: 'JVBERi0xLjQ=' };
