@@ -99,19 +99,25 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
   const controls = inputs.filter((input) => !radioGroup(input).length || radioGroup(input)[0] === input)
     .map((input) => ({ input, radios: radioGroup(input), question: questionFor(input, radioGroup(input)) }));
   function comboOptions(input) {
-    const list = document.getElementById(input.getAttribute('aria-controls') || '');
+    const list = document.getElementById(input.getAttribute('aria-controls') || '') ??
+      (isGreenhouseSelect(input) && input.id ? document.getElementById(`react-select-${input.id}-listbox`) : null);
     return [...(list?.querySelectorAll('[role=option]:not([aria-disabled=true]), .select__option:not(.select__option--is-disabled)') ?? [])]
       .filter((option) => option.textContent.trim());
   }
 
   async function openCombo(input) {
+    if (isGreenhouseSelect(input)) input.scrollIntoView?.({ block: 'center', inline: 'nearest' });
     input.focus();
     if (isGreenhouseSelect(input)) {
       if (input.getAttribute('aria-expanded') === 'true') return;
-      const toggle = input.closest('.select__control')?.querySelector('button[aria-label="Toggle flyout"]');
-      if (toggle) toggle.click();
-      else input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+      // The input and indicator have different event handlers. Open from the actual input first.
+      input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
       await new Promise((resolve) => setTimeout(resolve, 100));
+      if (input.getAttribute('aria-expanded') !== 'true') {
+        const toggle = input.closest('.select__control')?.querySelector('button[aria-label="Toggle flyout"]');
+        toggle?.click?.();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
       if (input.getAttribute('aria-expanded') !== 'true') {
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -125,8 +131,9 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
       const exact = comboOptions(input).filter((option) => normalize(option.textContent) === normalize(candidate));
       if (exact.length === 1) {
         exact[0].click();
-        input.blur();
-        return;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (selectedGreenhouse(input)) { input.blur(); return; }
+        await openCombo(input);
       }
     }
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, candidate);
@@ -141,8 +148,9 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
       });
       if (options.length === 1) {
         options[0].click();
-        input.blur();
-        return;
+        if (!isGreenhouseSelect(input)) { input.blur(); return; }
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (selectedGreenhouse(input)) { input.blur(); return; }
       }
       await new Promise((resolve) => setTimeout(resolve, 125));
     }
@@ -184,7 +192,10 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     }
   }
   if (!submit) {
-    for (const { input, radios, question } of controls) {
+    for (const control of controls) {
+      const { radios, question } = control;
+      // Selecting a country or location can rerender later Greenhouse questions.
+      const input = greenhouse && control.input.id ? document.getElementById(control.input.id) ?? control.input : control.input;
       const key = fieldName(input);
       const saved = question && Object.hasOwn(answers, question.key) ? answers[question.key] : '';
       const candidate = saved || (key && profile[key]);
@@ -204,7 +215,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
         continue;
       }
       if (selectedGreenhouse(input) && (!saved || normalize(selectedGreenhouse(input)) === normalize(saved))) continue;
-      if (input.value && input.validity.valid && input.getAttribute('aria-invalid') !== 'true' &&
+      if (!isGreenhouseSelect(input) && input.value && input.validity.valid && input.getAttribute('aria-invalid') !== 'true' &&
           (!saved || normalize(input.value) === normalize(saved))) continue;
       if (!question && !['text', 'email', 'tel', 'number', 'textarea', 'url', 'select-one'].includes(input.type)) continue;
       if (input.getAttribute('role') === 'combobox') {
@@ -239,7 +250,8 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
         normalize(input.value) !== normalize(profile[key])) return 'Review identity fields';
     const label = leverQuestion(input) || labelOf(input);
     const required = input.required || isWhatsAppChoice(input) || radios.some((radio) => radio.required) || input.getAttribute('aria-required') === 'true' || /[*✱]\s*$/.test(label ?? '');
-    const answered = radios.length ? radios.some((radio) => radio.checked) : input.type === 'checkbox' ? input.checked : selectedGreenhouse(input) || input.value;
+    const answered = radios.length ? radios.some((radio) => radio.checked) : input.type === 'checkbox' ? input.checked
+      : isGreenhouseSelect(input) ? selectedGreenhouse(input) : input.value;
     const invalid = (required && (!answered || isLeverLocation(input) && !selectedLocation(input)))
       || !input.validity.valid || input.getAttribute('aria-invalid') === 'true';
     if (!invalid || input.type === 'file' && ashbyResumeField?.contains(input)) continue;

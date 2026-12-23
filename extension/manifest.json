@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FirstRole Application Autofill",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": "Apply from your FirstRole queue on supported Greenhouse, Lever and Ashby forms.",
   "permissions": [
     "activeTab",

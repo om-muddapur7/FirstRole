@@ -58,7 +58,7 @@ async function checkSubmission(tabId, url, profile) {
   return result ?? 'unknown';
 }
 
-export async function apply({ job, profile, resume, answers }) {
+export async function apply({ job, profile, resume, answers }, progressTabId) {
   const url = applicationUrl(job.url, job.id);
   if (!url) return 'Open manually · unsupported form';
   const identity = profile.email.trim().toLowerCase() + ':' + applicationIdentity(url);
@@ -88,60 +88,70 @@ export async function apply({ job, profile, resume, answers }) {
       await chrome.storage.local.remove(key);
     } else if (previous) return previous;
     const pausedTab = pausedId ? await chrome.tabs.get(pausedId).catch(() => null) : null;
+    const greenhouse = /^(job-)?boards\.(eu\.)?greenhouse\.io$/.test(url.hostname);
+    const progressTab = greenhouse && progressTabId ? await chrome.tabs.get(progressTabId).catch(() => null) : null;
     const tab = rejected?.url === url.href ? rejected
       : !freshRetry && pausedTab?.url === url.href ? pausedTab : await chrome.tabs.create({ url: url.href, active: false });
     await chrome.storage.session.set({ [pausedKey]: tab.id });
-    let resumeRetried = false;
-    let identityRetried = false;
-    const formWorld = /^(job-)?boards\.(eu\.)?greenhouse\.io$/.test(url.hostname) ? 'MAIN' : 'ISOLATED';
-    attempts: for (let attempt = 0; attempt < 40; attempt++) {
-      await wait(500);
-      const current = await chrome.tabs.get(tab.id);
-      if (current.status !== 'complete') continue;
-      if (current.url !== url.href) return 'Review redirected page';
-      const [{ result }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, world: formWorld, func: completeForm, args: [url.href, profile, resume, false, answers],
-      });
-      if (!result) continue;
-      if (result !== 'ready') return result;
-      if (url.hostname === 'jobs.ashbyhq.com' && resume) {
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id }, world: 'MAIN', func: uploadAshbyResume, args: [url.href, resume],
-        }).catch(() => []);
-      }
-      await chrome.storage.local.set({ [key]: { status: pending, tabId: tab.id } });
-      const [{ result: sent }] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, world: formWorld, func: completeForm, args: [url.href, profile, resume && { name: resume.name }, true, answers],
-      });
-      if (sent !== 'clicked') {
-        await chrome.storage.local.remove(key);
-        if (sent === 'Review identity fields' && !identityRetried) {
-          identityRetried = true;
-          await wait(1500);
-          continue attempts;
+    const activateForm = Boolean(progressTab?.active);
+    if (activateForm) await chrome.tabs.update(tab.id, { active: true });
+    try {
+      let resumeRetried = false;
+      let identityRetried = false;
+      const formWorld = greenhouse ? 'MAIN' : 'ISOLATED';
+      attempts: for (let attempt = 0; attempt < 40; attempt++) {
+        await wait(500);
+        const current = await chrome.tabs.get(tab.id);
+        if (current.status !== 'complete') continue;
+        if (current.url !== url.href) return 'Review redirected page';
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: formWorld, func: completeForm, args: [url.href, profile, resume, false, answers],
+        });
+        if (!result) continue;
+        if (result !== 'ready') return result;
+        if (url.hostname === 'jobs.ashbyhq.com' && resume) {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id }, world: 'MAIN', func: uploadAshbyResume, args: [url.href, resume],
+          }).catch(() => []);
         }
-        return sent || 'Review employer form';
-      }
-      for (let check = 0; check < 35; check++) {
-        await wait(1000);
-        const outcome = await checkSubmission(tab.id, url, profile);
-        if (outcome === 'submitted') {
-          await chrome.storage.local.set({ [key]: 'Submitted' });
-          await chrome.storage.session.remove(pausedKey);
-          return 'Submitted';
-        }
-        if (outcome === 'resume-rejected' || outcome === 'rejected') {
+        await chrome.storage.local.set({ [key]: { status: pending, tabId: tab.id } });
+        const [{ result: sent }] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: formWorld, func: completeForm, args: [url.href, profile, resume && { name: resume.name }, true, answers],
+        });
+        if (sent !== 'clicked') {
           await chrome.storage.local.remove(key);
-          if (!resumeRetried) {
-            resumeRetried = true;
+          if (sent === 'Review identity fields' && !identityRetried) {
+            identityRetried = true;
+            await wait(1500);
             continue attempts;
           }
-          return outcome === 'resume-rejected' ? resumeRetry : 'Review incomplete form';
+          return sent || 'Review employer form';
         }
+        for (let check = 0; check < 35; check++) {
+          await wait(1000);
+          const outcome = await checkSubmission(tab.id, url, profile);
+          if (outcome === 'submitted') {
+            await chrome.storage.local.set({ [key]: 'Submitted' });
+            await chrome.storage.session.remove(pausedKey);
+            return 'Submitted';
+          }
+          if (outcome === 'resume-rejected' || outcome === 'rejected') {
+            await chrome.storage.local.remove(key);
+            if (!resumeRetried) {
+              resumeRetried = true;
+              continue attempts;
+            }
+            return outcome === 'resume-rejected' ? resumeRetry : 'Review incomplete form';
+          }
+        }
+        return unverified;
       }
-      return unverified;
+      return 'Review employer form';
+    } finally {
+      if (activateForm && (await chrome.tabs.get(tab.id).catch(() => null))?.active) {
+        await chrome.tabs.update(progressTabId, { active: true }).catch(() => {});
+      }
     }
-    return 'Review employer form';
   });
 }
 
@@ -155,7 +165,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
   (async () => {
     await saveHistory(message.account, message.job, 'Waiting').catch(() => {});
-    const result = await apply(message).catch(() => 'Check employer tab');
+    const result = await apply(message, sender.tab?.id).catch(() => 'Check employer tab');
     const outcome = typeof result === 'string' ? { status: result } : result;
     await saveHistory(message.account, message.job, outcome.status).catch(() => {});
     respond(outcome);
