@@ -41,6 +41,7 @@ test('Greenhouse dropdown answers keep a stable key and select the employer opti
     else delete globalThis[key];
   } });
   t.mock.method(globalThis, 'setTimeout', (callback) => queueMicrotask(callback));
+  fields[3].value = 'Yes'; // Typed search text is not a committed React Select option.
   const missing = await completeForm(greenhouseUrl, applicant, null, true);
   assert.equal(missing.status, 'Answers required');
   assert.deepEqual(missing.questions[0].choices, choices);
