@@ -2,7 +2,7 @@
 
 ### Find your first tech role in India
 
-Browse internships and entry-level tech jobs, save the details you use on applications, and apply through employer-hosted forms.
+Browse internships and entry-level tech roles, save the details you use on applications, and apply through employer-hosted forms.
 
 [Live site](https://firstrole-om-muddapur7.pages.dev) · [Report a bug](https://github.com/om-muddapur7/FirstRole/issues) · [Request a feature](https://github.com/om-muddapur7/FirstRole/issues) · [Portfolio](https://om-portfolio-plum.vercel.app)
 
