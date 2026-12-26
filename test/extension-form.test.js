@@ -7,14 +7,15 @@ test('Greenhouse dropdown answers keep a stable key and select the employer opti
   const greenhouseUrl = 'https://job-boards.greenhouse.io/embed/job_app?for=example&token=123';
   let selected = '';
   let expanded = false;
+  let focused = false;
   const choices = ['Yes', 'No'];
   class Control {
     get value() { return this.currentValue ?? ''; }
     set value(value) { this.currentValue = value; }
     get validity() { return { valid: true }; }
-    focus() {}
-    blur() { expanded = false; }
-    dispatchEvent(event) { if (event.type === 'mousedown') expanded = true; }
+    focus() { queueMicrotask(() => { focused = true; }); }
+    blur() { expanded = false; focused = false; }
+    dispatchEvent(event) { if (event.type === 'mousedown' && focused) expanded = true; }
   }
   const control = (id, text, value, combo = false) => Object.assign(new Control(), {
     id, type: 'text', value, labels: [{ textContent: text }], required: true, maxLength: -1,
