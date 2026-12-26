@@ -114,6 +114,8 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
       if (input.getAttribute('aria-expanded') === 'true') return;
       // The input and indicator have different event handlers. Open from the actual input first.
       input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+      input.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+      input.click?.();
       await new Promise((resolve) => setTimeout(resolve, 100));
       if (input.getAttribute('aria-expanded') !== 'true') {
         const toggle = input.closest('.select__control')?.querySelector('button[aria-label="Toggle flyout"]');
