@@ -15,7 +15,8 @@ test('Greenhouse dropdown answers keep a stable key and select the employer opti
     get validity() { return { valid: true }; }
     focus() { queueMicrotask(() => { focused = true; }); }
     blur() { expanded = false; focused = false; }
-    dispatchEvent(event) { if (event.type === 'mousedown' && focused) expanded = true; }
+    dispatchEvent(event) { if (event.type === 'mouseup' && focused) this.pointerReleased = true; }
+    click() { if (this.pointerReleased) expanded = true; }
   }
   const control = (id, text, value, combo = false) => Object.assign(new Control(), {
     id, type: 'text', value, labels: [{ textContent: text }], required: true, maxLength: -1,
