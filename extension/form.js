@@ -94,9 +94,19 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     item.getClientRects().length && /^submit (?:my )?application$/.test(normalize(item.textContent || item.value || '')));
   const inputs = elements.filter((item) => item.matches('input, textarea, select') &&
     !item.matches(':disabled') && !item.readOnly && item.getClientRects().length && item.getAttribute('aria-hidden') !== 'true');
+  const checkboxGroups = greenhouse ? [...form.querySelectorAll('fieldset.checkbox[aria-required=true]')].flatMap((group) => {
+    const options = [...group.querySelectorAll('input[type=checkbox]:enabled')];
+    const label = group.querySelector('legend')?.textContent?.trim().replace(/\s*[*✱]\s*$/, '');
+    const choices = options.map((option) => labelOf(option)?.trim());
+    if (!label || options.length < 2 || !options[0].name || options.some((option) => option.name !== options[0].name) ||
+        choices.some((choice) => !choice) || new Set(choices.map(normalize)).size !== choices.length) return [];
+    return [{ options, question: { key: JSON.stringify(['select-one', normalize(label), choices.map(normalize).sort()]),
+      label, type: 'select-one', choices, jobOnly: true } }];
+  }) : [];
+  const groupedCheckboxes = new Set(checkboxGroups.flatMap(({ options }) => options));
   const radioGroup = (input) => input.type === 'radio' && input.name
     ? inputs.filter((other) => other.type === 'radio' && other.name === input.name) : [];
-  const controls = inputs.filter((input) => !radioGroup(input).length || radioGroup(input)[0] === input)
+  const controls = inputs.filter((input) => !groupedCheckboxes.has(input) && (!radioGroup(input).length || radioGroup(input)[0] === input))
     .map((input) => ({ input, radios: radioGroup(input), question: questionFor(input, radioGroup(input)) }));
   function comboOptions(input) {
     const list = document.getElementById(input.getAttribute('aria-controls') || '') ??
@@ -196,6 +206,11 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     }
   }
   if (!submit) {
+    for (const { options, question } of checkboxGroups) {
+      const saved = Object.hasOwn(answers, question.key) && answers[question.key];
+      const selected = saved && options.find((option) => normalize(labelOf(option)) === normalize(saved));
+      if (selected && !selected.checked) selected.click();
+    }
     for (const control of controls) {
       const { radios, question } = control;
       // Selecting a country or location can rerender later Greenhouse questions.
@@ -246,7 +261,7 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     await new Promise((resolve) => setTimeout(resolve, 1200));
     return 'ready';
   }
-  const questions = [];
+  const questions = checkboxGroups.filter(({ options }) => !options.some((option) => option.checked)).map(({ question }) => question);
   const manualQuestions = new Set();
   for (const { input, radios, question } of controls) {
     const key = fieldName(input);
@@ -280,8 +295,15 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     return 'Employer submission needs review';
   }
   if (button[0].disabled || form.querySelector('[aria-invalid=true]')) return 'Review incomplete form';
-  if ((form instanceof HTMLFormElement && !form.checkValidity()) || form.querySelector('[role=combobox][aria-expanded=true]')) return 'Complete required fields';
-  if (!inputs.some((input) => fieldName(input) === 'email' && input.value)) return 'Review email';
-  button[0].click();
-  return 'clicked';
+  const redundantRequired = [...groupedCheckboxes].filter((option) => option.required && !option.checked && option.validity.valueMissing);
+  // Greenhouse puts required on each checkbox even though the fieldset asks for one or more choices.
+  for (const option of redundantRequired) option.required = false;
+  try {
+    if ((form instanceof HTMLFormElement && !form.checkValidity()) || form.querySelector('[role=combobox][aria-expanded=true]')) return 'Complete required fields';
+    if (!inputs.some((input) => fieldName(input) === 'email' && input.value)) return 'Review email';
+    button[0].click();
+    return 'clicked';
+  } finally {
+    for (const option of redundantRequired) option.required = true;
+  }
 }
