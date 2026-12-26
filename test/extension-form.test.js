@@ -27,9 +27,18 @@ test('Greenhouse dropdown answers keep a stable key and select the employer opti
   const applicant = { firstName: 'Sample', lastName: 'Applicant', email: profile.email };
   const fields = [control('first_name', 'First Name', applicant.firstName), control('last_name', 'Last Name', applicant.lastName),
     control('email', 'Email', applicant.email), control('question_123', 'Available to start?', '', true)];
+  const officeOptions = ['Office A', 'N/A'].map((label, index) => Object.assign(control(`office_${index}`, label, ''), {
+    name: 'office[]', type: 'checkbox', checked: false, click() { this.checked = true; },
+  }));
+  fields.push(...officeOptions);
   class Form {
     elements = fields;
-    querySelectorAll(selector) { return selector === 'input' ? fields : []; }
+    querySelectorAll(selector) {
+      if (selector === 'input') return fields;
+      if (selector.startsWith('fieldset.checkbox')) return [{ querySelectorAll: () => officeOptions,
+        querySelector: () => ({ textContent: 'Preferred office? *' }) }];
+      return [];
+    }
   }
   const replacements = { location: new URL(greenhouseUrl), HTMLFormElement: Form, HTMLInputElement: Control,
     MouseEvent: Event, KeyboardEvent: Event, document: { forms: [new Form()],
@@ -46,9 +55,13 @@ test('Greenhouse dropdown answers keep a stable key and select the employer opti
   fields[3].value = 'Yes'; // Typed search text is not a committed React Select option.
   const missing = await completeForm(greenhouseUrl, applicant, null, true);
   assert.equal(missing.status, 'Answers required');
-  assert.deepEqual(missing.questions[0].choices, choices);
-  assert.deepEqual(JSON.parse(missing.questions[0].key), ['text', 'available to start?', []]);
-  assert.equal(await completeForm(greenhouseUrl, applicant, null, false, { [missing.questions[0].key]: 'yes' }), 'ready');
+  const [office, availability] = missing.questions;
+  assert.equal(office.label, 'Preferred office?');
+  assert.deepEqual(office.choices, ['Office A', 'N/A']);
+  assert.deepEqual(availability.choices, choices);
+  assert.deepEqual(JSON.parse(availability.key), ['text', 'available to start?', []]);
+  assert.equal(await completeForm(greenhouseUrl, applicant, null, false, { [availability.key]: 'yes', [office.key]: 'N/A' }), 'ready');
+  assert.deepEqual(officeOptions.map((option) => option.checked), [false, true]);
   assert.equal(selected, 'Yes');
   assert.equal(await completeForm(greenhouseUrl, applicant, null, true), 'Employer submission needs review');
 });
