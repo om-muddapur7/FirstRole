@@ -109,13 +109,15 @@ export async function completeForm(expectedUrl, profile, resume, submit = false,
     if (isGreenhouseSelect(input)) input.scrollIntoView?.({ block: 'center', inline: 'nearest' });
     input.focus();
     if (isGreenhouseSelect(input)) {
+      // Let React commit the focus event before reopening an already focused control.
+      await new Promise((resolve) => setTimeout(resolve, 100));
       if (input.getAttribute('aria-expanded') === 'true') return;
       // The input and indicator have different event handlers. Open from the actual input first.
       input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
       await new Promise((resolve) => setTimeout(resolve, 100));
       if (input.getAttribute('aria-expanded') !== 'true') {
         const toggle = input.closest('.select__control')?.querySelector('button[aria-label="Toggle flyout"]');
-        toggle?.click?.();
+        toggle?.dispatchEvent?.(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       if (input.getAttribute('aria-expanded') !== 'true') {
